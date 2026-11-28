@@ -1,6 +1,6 @@
 ---
 name: twbdoc-ci
-description: Run twbdoc CI checks on the workbook open in Tableau Studio (unused calculated fields and parameters, unresolved references, invalid fields on sheets, duplicate formulas, default sheet names, placeholder calc names, uncommented complex formulas, extract row limits, inconsistent font sizes and fonts, naming conventions, hard-coded numbers in comparisons). Use after editing a workbook, when the user asks to "check", "lint", "CI", "review" or "clean up" the workbook, or before saving or publishing. Explains each finding, proposes a fix, and applies it only after the user approves.
+description: Run twbdoc CI checks on the workbook open in Tableau Studio (unused calculated fields and parameters, unresolved references, invalid fields on sheets, duplicate formulas, default sheet names, placeholder calc names, uncommented complex formulas, extract row limits, inconsistent font sizes and fonts, naming conventions, hard-coded numbers in comparisons). Use after editing a workbook, when the user asks to "check", "lint", "CI", "review" or "clean up" the workbook, or before saving or publishing. Explains each finding, proposes a fix, and applies it only after the user approves. Also answers questions about the open workbook's structure (where a field is used, what a calculated field depends on) from twbdoc's workbook export.
 ---
 
 # twbdoc CI for the open workbook
@@ -89,3 +89,29 @@ Rules:
 - A user who wants to accept a finding permanently can add its `id` to
   `"ignore"` in a `.twbdoc.json` next to the workbook. Offer this when they say a
   finding is intentional.
+
+## 4. Answer questions about the workbook
+
+For questions such as "where is this field used?", "what does this calculated
+field depend on?" or "what breaks if I change it?", read the structure of the
+open workbook instead of guessing:
+
+```
+"<this skill folder>\scripts\run_ci.cmd" export
+```
+
+It prints JSON (exit codes as above: 6 = External Client API not reachable).
+`schema_version` is 1. The parts to use:
+
+- `calculated_fields[]`: `display_name`, `name` (internal), `formula` (with display
+  names), `comment`, `depends_on` (direct), `depends_on_all` (everything it depends
+  on, through other calculated fields), `referenced_by`, `used_in_worksheets`, `unused`.
+- `datasources[].fields[]` and `parameters[]`: `used_in_worksheets` and `referenced_by`.
+- `worksheets[]`: `fields` used, `filters`, `dashboards`; `dashboards[]`: `worksheets`;
+  `actions[]`.
+
+References are `{name, display_name, kind}` (kind is `field`, `calculated_field`,
+`parameter` or `unknown`). Answer with display names, and say that the answer is
+based on the workbook's current state (`workbook.unsaved` tells whether there are
+unsaved edits). For "what breaks if I change X", list everything whose
+`depends_on_all` contains X and the worksheets that use those.

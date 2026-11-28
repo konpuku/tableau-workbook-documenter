@@ -1,4 +1,5 @@
 """Tableau Agent スキル用: 開いているワークブックを twbdoc で検査し JSON を出力する。
+最初の引数が export なら、検査の代わりにワークブックの構造 (twbdoc export) を出力する。
 
 Tableau Agent は install_skill.ps1 が書き出す run_ci.cmd 経由でこれを実行する。
 twbdoc の app フォルダは、同じく install_skill.ps1 が書き出す config.json の
@@ -39,7 +40,11 @@ def main() -> int:
     sys.path.insert(0, str(app))
     from twbdoc.cli import main as twbdoc_main
 
-    args = ["check", "--studio", "--format", "json", "--fail-on", "error", *sys.argv[1:]]
+    rest = sys.argv[1:]
+    if rest[:1] == ["export"]:
+        args = ["export", "--studio", *rest[1:]]
+    else:
+        args = ["check", "--studio", "--format", "json", "--fail-on", "error", *rest]
     return twbdoc_main(args)
 
 

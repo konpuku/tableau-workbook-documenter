@@ -1,7 +1,9 @@
-"""サブコマンド `check` (CI チェック) と `watch` (ライブ監視)。
+"""サブコマンド `check` (CI チェック)・`export` (構造の JSON)・`watch` (ライブ監視)。
 
     python -m twbdoc check book.twbx [--format text|json|md] [--fail-on warning]
     python -m twbdoc check --studio --format json      # 編集中のワークブックを検査
+    python -m twbdoc export book.twbx [--output book.json]
+    python -m twbdoc export --studio                    # 編集中のワークブックの構造
     python -m twbdoc watch                              # Tableau Studio を監視
     python -m twbdoc watch book.twbx                    # 保存済みファイルを監視
 
@@ -16,6 +18,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
+from . import __version__
 from .ci.config import FAIL_ON_CHOICES, find_config, load_config, should_fail
 from .ci.report import to_json, to_markdown, to_report_dict, to_text
 from .ci.rules import run_checks, studio_invalid_fields
@@ -30,13 +33,15 @@ EXIT_INPUT_ERROR = 2
 EXIT_CHECK_FAILED = 5
 EXIT_STUDIO_UNAVAILABLE = 6
 
-SUBCOMMANDS = ("check", "watch", "studio-status")
+SUBCOMMANDS = ("check", "export", "watch", "studio-status")
 
 
 def run_subcommand(argv: list[str]) -> int:
     command, rest = argv[0], argv[1:]
     if command == "check":
         return check_main(rest)
+    if command == "export":
+        return export_main(rest)
     if command == "studio-status":
         return studio_status_main(rest)
     return watch_main(rest)
@@ -172,30 +177,42 @@ def check_main(argv: list[str]) -> int:
     return exit_code
 
 
-def _check_studio(workbook_name: str | None, config, t: Translator):
-    from .live.studio import StudioError, StudioUnavailable, connect
+def _load_studio(workbook_name: str | None, t: Translator, with_diagnostics: bool = False):
+    """Tableau Studio で開いているワークブックを読む。
 
+    (終了コード, Workbook | None, /v0/workbook の情報, 診断) を返す。
+    失敗したときはエラーを表示し、Workbook は None。
+    """
+    from .live.studio import StudioError, connect
+
+    diagnostics = None
     try:
         client = connect(workbook=workbook_name)
         info = client.workbook()
         xml = client.document()
-        try:
-            diagnostics = client.diagnostics()
-        except StudioError:
-            diagnostics = None
-    except StudioUnavailable as error:
-        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
-        return EXIT_STUDIO_UNAVAILABLE, None, ()
+        if with_diagnostics:
+            try:
+                diagnostics = client.diagnostics()
+            except StudioError:
+                diagnostics = None
     except StudioError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
-        return EXIT_STUDIO_UNAVAILABLE, None, ()
+        return EXIT_STUDIO_UNAVAILABLE, None, {}, None
     title = str(info.get("title") or "workbook")
     try:
         root = parse_workbook_xml_bytes(xml, f"{title}.twb", t)
         workbook = parse_workbook(root, source_file=f"{title}.twb")
     except TwbDocError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
-        return EXIT_PARSE_ERROR, None, ()
+        return EXIT_PARSE_ERROR, None, info, None
+    return EXIT_OK, workbook, info, diagnostics
+
+
+def _check_studio(workbook_name: str | None, config, t: Translator):
+    code, workbook, info, diagnostics = _load_studio(workbook_name, t, with_diagnostics=True)
+    if workbook is None:
+        return code, None, ()
+    title = str(info.get("title") or "workbook")
     sheet_names = {s.get("id", ""): s.get("name", "") for s in info.get("worksheets", []) or []}
     extra = studio_invalid_fields(diagnostics, sheet_names, t)
     findings = run_checks(workbook, t, extra, config)
@@ -215,6 +232,71 @@ def _format_reports(reports: list[dict], fmt: str, t: Translator) -> str:
     if fmt == "md":
         return "\n".join(to_markdown(r, t) for r in reports)
     return "\n".join(to_text(r, t) for r in reports)
+
+
+# --- export ----------------------------------------------------------------
+
+
+def _export_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="twbdoc export",
+        description="Write the structure of a workbook (fields, calculated "
+        "fields with lineage, where each is used, parameters, filters, "
+        "actions) as JSON for tools such as the Tableau Agent.",
+    )
+    parser.add_argument("file", nargs="?", help="input file (.twbx / .twb)")
+    parser.add_argument(
+        "--studio",
+        action="store_true",
+        help="export the workbook open in Tableau Studio (unsaved edits included)",
+    )
+    parser.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
+    parser.add_argument("--format", choices=("json",), default="json")
+    parser.add_argument("--output", "-o", type=Path, default=None, help="write to this file instead of stdout")
+    parser.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    return parser
+
+
+def export_main(argv: list[str]) -> int:
+    from .renderers.export_json import build_export
+
+    args = _export_parser().parse_args(argv)
+    t = get_translator(args.lang)
+    if bool(args.file) == bool(args.studio):
+        print(t("[エラー] ファイルか --studio のどちらか 1 つを指定してください。",
+                "[Error] Give either one input file or --studio."), file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    extra: dict = {}
+    if args.studio:
+        code, workbook, info, _ = _load_studio(args.workbook, t)
+        if workbook is None:
+            return code
+        source = "studio"
+        extra = {"unsaved": bool(info.get("unsavedChanges")), "location": info.get("location")}
+    else:
+        path = Path(args.file)
+        try:
+            workbook = parse_workbook(load_workbook_xml(path, t), source_file=path.name)
+        except InvalidFileError as error:
+            print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+            return EXIT_INPUT_ERROR
+        except Exception as error:  # noqa: BLE001
+            print(f"{t('[エラー]', '[Error]')} {path.name}: {error}", file=sys.stderr)
+            return EXIT_PARSE_ERROR
+        source = "file"
+    data = build_export(workbook, t, source=source, tool_version=__version__)
+    data["workbook"].update(extra)
+    output = json.dumps(data, ensure_ascii=False, indent=2)
+    if args.output is None:
+        print(output)
+        return EXIT_OK
+    try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(output + "\n", encoding="utf-8")
+    except OSError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    return EXIT_OK
 
 
 # --- watch -----------------------------------------------------------------
