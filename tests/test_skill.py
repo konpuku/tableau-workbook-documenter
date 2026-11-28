@@ -76,5 +76,35 @@ def test_スキルのスクリプトは_export_を渡せる(monkeypatch) -> None
     assert module.main() == 0
     monkeypatch.setattr(sys, "argv", ["twbdoc_ci.py"])
     assert module.main() == 0
+    monkeypatch.setattr(sys, "argv", ["twbdoc_ci.py", "notes", "apply", "--draft", "d.json"])
+    assert module.main() == 0
     assert calls[0] == ["export", "--studio"]
     assert calls[1][:2] == ["check", "--studio"]
+    assert calls[2] == ["notes", "apply", "--draft", "d.json", "--studio"]
+
+
+EXPLAIN = SKILL.parents[1] / "twbdoc-explain" / "SKILL.md"
+
+
+def test_説明スキルの_frontmatter_と区切り線() -> None:
+    lines = EXPLAIN.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "---" and lines[1] == "name: twbdoc-explain"
+    assert lines[2].startswith("description: ")
+    assert [i for i, line in enumerate(lines) if line.strip() == "---"] == [0, 3]
+
+
+def test_説明スキルは_twbdoc_ci_の起動ファイルで_notes_を使う() -> None:
+    text = EXPLAIN.read_text(encoding="utf-8")
+    launcher = r'"<this skill folder>\..\twbdoc-ci\scripts\run_ci.cmd"'
+    for command in ("notes status", "export", "notes apply --draft"):
+        assert f"{launcher} {command}" in text, command
+    # 人が書いた説明を守る手順と、承認前に保存しないことを書いておく
+    assert "--source human" in text and "approve" in text
+    # 下書きのキーは notes.json の形と一致させる
+    from twbdoc.notes import parse_notes
+
+    block = text[text.index("```json") + len("```json"):]
+    sample = block[: block.index("```")]
+    import json
+
+    parse_notes(json.loads(sample))

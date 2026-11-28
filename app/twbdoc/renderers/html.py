@@ -51,6 +51,9 @@ a { color: #0969da; text-decoration: none; }
 a:hover { text-decoration: underline; }
 ul { padding-left: 1.6em; }
 li { margin: 2px 0; }
+blockquote { margin: 12px 0; padding: 4px 14px; border-left: 4px solid #8250df;
+             background: #fbf8ff; }
+blockquote p { margin: 6px 0; }
 .mermaidTooltip { position: absolute; background: #fff8dc;
                   border: 1px solid #b8a86a; border-radius: 4px;
                   padding: 6px 10px; font-size: 12px; max-width: 480px;
@@ -119,6 +122,9 @@ def _convert_body(
         if line.startswith("|"):
             index = _convert_table(lines, index, out)
             continue
+        if line.startswith(">"):
+            index = _convert_blockquote(lines, index, out, load_image)
+            continue
         heading = _HEADING_PATTERN.match(line)
         if heading is not None:
             out.append(_heading_html(heading, anchor_seen))
@@ -128,6 +134,23 @@ def _convert_body(
             out.append(f"<p>{_inline_html(line, load_image)}</p>")
         index += 1
     return "\n".join(out) + "\n"
+
+
+def _convert_blockquote(
+    lines: list[str],
+    index: int,
+    out: list[str],
+    load_image: Callable[[str], str | None] | None,
+) -> int:
+    """連続する '> ' 行を 1 つの引用ブロックにする (空の '>' 行は段落の区切り)。"""
+    paragraphs: list[str] = []
+    while index < len(lines) and lines[index].startswith(">"):
+        text = lines[index][1:].strip()
+        if text:
+            paragraphs.append(f"<p>{_inline_html(text, load_image)}</p>")
+        index += 1
+    out.append("<blockquote>" + "".join(paragraphs) + "</blockquote>")
+    return index
 
 
 def _convert_fence(lines: list[str], index: int, out: list[str]) -> int:

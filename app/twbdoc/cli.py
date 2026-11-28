@@ -4,6 +4,7 @@
     python -m twbdoc <file.twbx> [<file2.twb> ...] [--output <dir>] [--lang ja|en]
     python -m twbdoc check <file.twbx | --studio> [--format json] [--fail-on warning]
     python -m twbdoc export <file.twbx | --studio> [--output <file.json>]
+    python -m twbdoc notes status|apply <file.twbx | --studio> [--draft <draft.json>]
     python -m twbdoc watch [<file.twbx>] [--port 8765] [--open]
     python -m twbdoc studio-status
 
@@ -28,6 +29,7 @@ from .errors import InvalidFileError, ParseError, TwbDocError
 from .i18n import LANGUAGE_CHOICES, Translator, get_translator
 from .loader import load_workbook_xml
 from .model import Workbook
+from .notes import Notes, load_notes, notes_path_for
 from .parsers import parse_workbook
 from .renderers import render
 from .renderers.html import render_html
@@ -115,7 +117,11 @@ def _process_file(
         )
         workbook = _attach_layout_images(workbook, doc_dir, t)
         markdown = render(
-            workbook, generated_at=generated_at, samples=samples, t=t
+            workbook,
+            generated_at=generated_at,
+            samples=samples,
+            t=t,
+            notes=_load_notes_or_warn(notes_path_for(input_path), t),
         )
         output_path = doc_dir / f"{input_path.stem}{OUTPUT_SUFFIX}.md"
         _write_output(output_path, markdown, t=t)
@@ -149,6 +155,15 @@ def _process_file(
         return EXIT_PARSE_ERROR
     print(f"{t('[完了]', '[Done]')} {input_path.name} -> {output_path}")
     return EXIT_OK
+
+
+def _load_notes_or_warn(path: Path, t: Translator) -> Notes | None:
+    """notes.json を読む。壊れていても設計書は作れるよう、警告だけ出して無視する。"""
+    try:
+        return load_notes(path, t)
+    except InvalidFileError as error:
+        print(f"{t('[警告]', '[Warning]')} {error}", file=sys.stderr)
+        return None
 
 
 def _resolve_output_dir(

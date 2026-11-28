@@ -17,6 +17,7 @@ from ..model import (
 from .anchors import gfm_slug
 from .filters import describe_filter, filter_kind, filter_target
 from .lineage import render_lineage_mermaid
+from .notes import render_calc_note, render_dashboard_note
 from .tables import table as _table
 from .zones import render_zone_list, render_zone_mermaid
 
@@ -95,8 +96,9 @@ def render_dashboards(
     caption_map: dict[str, str],
     number: int = 3,
     t: Translator = JA,
+    notes=None,
 ) -> list[str]:
-    """ダッシュボード構成章。"""
+    """ダッシュボード構成章。notes (notes.Notes) があれば目的・読み方を載せる。"""
     lines = [f"## {number}. " + t("ダッシュボード構成", "Dashboards"), ""]
     if not dashboards:
         lines.extend([t(*NOT_APPLICABLE), ""])
@@ -104,6 +106,8 @@ def render_dashboards(
     for index, dashboard in enumerate(dashboards, start=1):
         lines.append(f"### {number}.{index} {dashboard.name}")
         lines.append("")
+        if notes is not None:
+            lines.extend(render_dashboard_note(notes.dashboards.get(dashboard.name), t))
         lines.append(f"- {t('サイズ', 'Size')}: {_describe_size(dashboard.size, t)}")
         if dashboard.image_path:
             lines.append("")
@@ -276,8 +280,12 @@ def render_calculated_fields(
     caption_map: dict[str, str],
     number: int = 8,
     t: Translator = JA,
+    notes=None,
 ) -> list[str]:
-    """計算フィールド章 (リネージュ図 + フィールドごとの詳細)。"""
+    """計算フィールド章 (リネージュ図 + フィールドごとの詳細)。
+
+    notes (notes.Notes) があれば、フィールドごとの説明を載せる。
+    """
     fields = workbook.calculated_fields
     lines = [f"## {number}. " + t("計算フィールド", "Calculated Fields"), ""]
     if not fields:
@@ -304,6 +312,12 @@ def render_calculated_fields(
     for index, calculated in enumerate(fields, start=2):
         lines.append(f"### {number}.{index} {calculated.display_name}")
         lines.append("")
+        if notes is not None:
+            lines.extend(
+                render_calc_note(
+                    notes.calculated_fields.get(calculated.name), calculated.raw_formula, t
+                )
+            )
         used_in = _worksheets_using(workbook, calculated.name)
         referenced_by = [
             other.display_name

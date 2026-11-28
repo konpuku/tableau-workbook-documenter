@@ -21,6 +21,7 @@ from .datasources import (
     render_field_list_chapter,
 )
 from .health import render_health
+from .notes import render_workbook_notes
 from .sections import (
     render_aliases,
     render_calculated_fields,
@@ -53,8 +54,13 @@ def render(
     generated_at: datetime | None = None,
     samples: SampleResult | None = None,
     t: Translator = JA,
+    notes=None,
 ) -> str:
-    """設計書 Markdown 文字列を生成する。"""
+    """設計書 Markdown 文字列を生成する。
+
+    notes (notes.Notes、notes.json の内容) があれば、ワークブックの目的・用語集、
+    ダッシュボードの目的・読み方、計算フィールドの説明を載せる。
+    """
     timestamp = (generated_at or datetime.now()).strftime("%Y-%m-%d %H:%M")
     title = Path(workbook.meta.source_file).stem or workbook.meta.source_file
     caption_map = build_caption_map(workbook)
@@ -70,20 +76,21 @@ def render(
 
     body: list[str] = []
     body.extend(render_overview(workbook, CH_OVERVIEW, health_summary, t))
+    body.extend(render_workbook_notes(notes, CH_OVERVIEW, t))
     body.extend(
         render_datasources_prep(
             workbook, caption_map, CH_DATASOURCES, field_list_anchors, t
         )
     )
     body.extend(
-        render_dashboards(workbook.dashboards, caption_map, CH_DASHBOARDS, t)
+        render_dashboards(workbook.dashboards, caption_map, CH_DASHBOARDS, t, notes)
     )
     body.extend(render_actions(workbook.actions, caption_map, CH_ACTIONS, t))
     body.extend(render_worksheets(workbook, CH_WORKSHEETS, t))
     body.extend(render_filters(workbook, caption_map, CH_FILTERS, t))
     body.extend(render_parameters(workbook.parameters, CH_PARAMETERS, t))
     body.extend(
-        render_calculated_fields(workbook, caption_map, CH_CALCULATIONS, t)
+        render_calculated_fields(workbook, caption_map, CH_CALCULATIONS, t, notes)
     )
     body.extend(render_table_calcs(workbook, caption_map, CH_TABLE_CALCS, t))
     body.extend(render_aliases(workbook.datasources, CH_ALIASES, t))

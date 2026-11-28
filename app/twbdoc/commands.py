@@ -4,6 +4,8 @@
     python -m twbdoc check --studio --format json      # 編集中のワークブックを検査
     python -m twbdoc export book.twbx [--output book.json]
     python -m twbdoc export --studio                    # 編集中のワークブックの構造
+    python -m twbdoc notes status book.twbx             # 説明 (notes.json) の有無・古さ
+    python -m twbdoc notes apply --draft d.json --studio  # 説明の下書きを結合して保存
     python -m twbdoc watch                              # Tableau Studio を監視
     python -m twbdoc watch book.twbx                    # 保存済みファイルを監視
 
@@ -33,7 +35,7 @@ EXIT_INPUT_ERROR = 2
 EXIT_CHECK_FAILED = 5
 EXIT_STUDIO_UNAVAILABLE = 6
 
-SUBCOMMANDS = ("check", "export", "watch", "studio-status")
+SUBCOMMANDS = ("check", "export", "notes", "watch", "studio-status")
 
 
 def run_subcommand(argv: list[str]) -> int:
@@ -42,6 +44,8 @@ def run_subcommand(argv: list[str]) -> int:
         return check_main(rest)
     if command == "export":
         return export_main(rest)
+    if command == "notes":
+        return notes_main(rest)
     if command == "studio-status":
         return studio_status_main(rest)
     return watch_main(rest)
@@ -296,6 +300,99 @@ def export_main(argv: list[str]) -> int:
     except OSError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
         return EXIT_INPUT_ERROR
+    return EXIT_OK
+
+
+# --- notes -----------------------------------------------------------------
+
+
+def _notes_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="twbdoc notes",
+        description="Inspect or update the descriptions (notes.json) that the "
+        "documentation includes. 'status' lists what has a description; "
+        "'apply' merges a draft without overwriting descriptions written by people.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    for name in ("status", "apply"):
+        p = sub.add_parser(name)
+        p.add_argument("file", nargs="?", help="the workbook (.twbx / .twb)")
+        p.add_argument("--studio", action="store_true", help="use the workbook open in Tableau Studio")
+        p.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
+        p.add_argument("--notes", type=Path, default=None,
+                       help="notes.json to use (default: <workbook>.twbdoc/notes.json next to the workbook)")
+        p.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+        if name == "apply":
+            p.add_argument("--draft", type=Path, required=True,
+                           help="draft notes (same shape as notes.json; hashes are added for you)")
+            p.add_argument("--dry-run", action="store_true", help="report what would change without saving")
+            p.add_argument("--source", choices=("ai", "human"), default="ai",
+                           help="who wrote the draft (default ai: descriptions written by "
+                           "people are kept; human: overwrite and mark as written by people)")
+    return parser
+
+
+def notes_main(argv: list[str]) -> int:
+    from .notes import (
+        load_notes,
+        merge_notes,
+        notes_path_for,
+        notes_status,
+        parse_notes,
+        save_notes,
+    )
+
+    args = _notes_parser().parse_args(argv)
+    t = get_translator(args.lang)
+    if bool(args.file) == bool(args.studio):
+        print(t("[エラー] ファイルか --studio のどちらか 1 つを指定してください。",
+                "[Error] Give either one input file or --studio."), file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    if args.studio:
+        code, workbook, info, _ = _load_studio(args.workbook, t)
+        if workbook is None:
+            return code
+        location = info.get("location")
+        notes_path = args.notes or (notes_path_for(Path(location)) if location else None)
+        if notes_path is None:
+            print(t("[エラー] ワークブックがまだ保存されていないため、notes.json の場所が決まりません。"
+                    "先にワークブックを保存するか、--notes で指定してください。",
+                    "[Error] The workbook has not been saved yet, so there is no place for "
+                    "notes.json. Save the workbook first, or give --notes."), file=sys.stderr)
+            return EXIT_INPUT_ERROR
+    else:
+        path = Path(args.file)
+        try:
+            workbook = parse_workbook(load_workbook_xml(path, t), source_file=path.name)
+        except InvalidFileError as error:
+            print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+            return EXIT_INPUT_ERROR
+        except Exception as error:  # noqa: BLE001
+            print(f"{t('[エラー]', '[Error]')} {path.name}: {error}", file=sys.stderr)
+            return EXIT_PARSE_ERROR
+        notes_path = args.notes or notes_path_for(path)
+    try:
+        existing = load_notes(notes_path, t)
+        if args.action == "status":
+            result = {"notes_file": str(notes_path), "exists": existing is not None,
+                      **notes_status(existing, workbook)}
+        else:
+            try:
+                draft_data = json.loads(args.draft.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError) as error:
+                raise InvalidFileError(f"{args.draft}: {error}") from error
+            draft = parse_notes(draft_data, t, str(args.draft))
+            merged, report = merge_notes(existing, draft, workbook, source=args.source)
+            if not args.dry_run:
+                save_notes(notes_path, merged)
+            result = {"notes_file": str(notes_path), "saved": not args.dry_run, **report}
+    except InvalidFileError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    except OSError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    print(json.dumps(result, ensure_ascii=False, indent=2))
     return EXIT_OK
 
 

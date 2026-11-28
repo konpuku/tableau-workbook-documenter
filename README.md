@@ -293,7 +293,8 @@ python -m twbdoc export --studio                 # 編集中のワークブッ�
 ### Tableau Agent スキル (検出 → 修正提案 → 承認後に修正) — Agent 版のみ
 
 `install_skill.bat` をダブルクリックすると、
-`ドキュメント\My Tableau Repository\Tableau Agent\skills\twbdoc-ci` にスキルが入ります。
+`ドキュメント\My Tableau Repository\Tableau Agent\skills` に 2 つのスキル
+(**twbdoc-ci**: CI チェック、**twbdoc-explain**: 説明文の作成) が入ります。
 その後、Tableau Agent のチャットで `/reload-skills` を実行します。
 スキルはインストール時に見つけた Python (同梱 Python を優先) で動くため、
 Python 未導入の PC でも配布用 zip のまま使えます。「CI チェックして」と頼むと、
@@ -302,6 +303,31 @@ Python 未導入の PC でも配布用 zip のまま使えます。「CI チェ�
 計算フィールドの削除は API が無いため、手順の案内にとどめます。
 「この項目はどこで使われている?」「この計算式は何に依存している?」といった質問には、
 `export` の JSON を読んで答えます。
+
+「ダッシュボードと計算式の説明を書いて」と頼むと、**twbdoc-explain** スキルが、
+ワークブックとダッシュボードの目的・読み方、計算フィールドの意味、用語集の下書きを作って見せ、
+**承認したものだけ**を下記の `notes.json` に保存します。
+
+### 説明文の取り込み (notes.json)
+
+設計書を作るとき、ワークブックの隣に `<名前>.twbdoc\notes.json` があれば、
+その説明文を設計書に載せます (ワークブックの目的と用語集は 1 章、ダッシュボードの目的・読み方は 3 章、
+計算フィールドの説明は 8 章)。ファイルがなければ、設計書は今までと同じです。
+
+- AI が書いた説明には「AI による説明」と、内容の確認を促す一文を付けます。
+- 各項目の `source` は `"ai"` か `"human"` です。`notes.json` を手で直したら `"human"` に変えてください。
+  `"human"` の項目は、スキルが下書きで上書きしません。
+- 計算フィールドの説明には、書いたときの計算式のハッシュを保存します。
+  その後に式が変わると「説明が古い可能性があります」と表示します (コメントや空白だけの変更は対象外)。
+
+```bash
+python -m twbdoc notes status book.twbx                      # 説明の有無・古さ (JSON)
+python -m twbdoc notes apply book.twbx --draft draft.json    # 下書きを結合して保存
+python -m twbdoc notes apply book.twbx --draft draft.json --source human  # 自分で書いた説明
+```
+
+`notes apply` は計算式のハッシュを付け、`"human"` の項目を守って結合します
+(`--dry-run` で保存せずに結果だけ確認)。twbdoc 本体は生成 AI を使いません。
 
 ## 出力される設計書の内容
 

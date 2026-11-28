@@ -211,12 +211,35 @@ python -m twbdoc export book.twbx -o book.json   # a saved workbook
 python -m twbdoc export --studio                 # the workbook open in Tableau Studio
 ```
 
-Agent edition: double-click `install_skill.bat` to install the **twbdoc-ci** skill for the Tableau Agent.
+Agent edition: double-click `install_skill.bat` to install the Tableau Agent skills
+**twbdoc-ci** (CI checks) and **twbdoc-explain** (descriptions).
 The skill runs with the Python found at install time (the bundled Python first), so it
 works from the distributed zip on PCs without Python. After
 `/reload-skills`, ask the agent to "run the CI check": it explains each finding, proposes
 a fix, and applies only the fixes you approve, using Tableau MCP tools, then checks again.
 Questions such as "where is this field used?" are answered from the `export` JSON.
+Ask the agent to "describe the dashboards and calculated fields" and **twbdoc-explain**
+drafts the purpose of the workbook and each dashboard, how to read them, what each
+calculated field means and a glossary, shows the drafts, and saves only what you approve
+to `notes.json`.
+
+When generating documentation, twbdoc includes the descriptions in
+`<name>.twbdoc\notes.json` next to the workbook, if the file exists (workbook purpose and
+glossary in chapter 1, dashboard purpose and how to read it in chapter 3, calculated
+field descriptions in chapter 8). Without the file the documentation is unchanged.
+AI-written descriptions are labelled "AI-written description" with a request to review
+them. Each item has `"source": "ai"` or `"human"`; change it to `"human"` when you edit
+`notes.json` by hand, and the skill never overwrites it. Calculated field descriptions
+keep a hash of the formula they describe, and are flagged as possibly out of date when
+the formula changes (comments and spacing are ignored).
+
+```bash
+python -m twbdoc notes status book.twbx                     # what has a description (JSON)
+python -m twbdoc notes apply book.twbx --draft draft.json   # merge a draft and save
+```
+
+`notes apply` adds the formula hashes and keeps `"human"` items (`--dry-run` to preview,
+`--source human` for descriptions you wrote yourself). twbdoc itself uses no generative AI.
 
 ## What the documentation contains
 
