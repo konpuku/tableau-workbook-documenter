@@ -106,7 +106,8 @@ jobs:
             "$root/install_skill.bat",
             "$root/app/install_skill.ps1",
             "$root/app/skills/twbdoc-ci/SKILL.md",
-            "$root/app/skills/twbdoc-ci/scripts/twbdoc_ci.py"
+            "$root/app/skills/twbdoc-ci/scripts/twbdoc_ci.py",
+            "$root/app/skills/twbdoc-explain/SKILL.md"
           )
           foreach ($edition in @('standalone', 'agent')) {
             $editionZips = @($zips | Where-Object { $_.Name -like "*-$edition-with-python*" })

@@ -161,6 +161,8 @@ class TestInstallSkill:
         )
         skill = tmp_path / "twbdoc-ci"
         assert (skill / "SKILL.md").exists()
+        # app/skills 配下のスキルはすべて入る (twbdoc-explain は twbdoc-ci の run_ci.cmd を使う)
+        assert (tmp_path / "twbdoc-explain" / "SKILL.md").exists()
         config = json.loads(
             (skill / "scripts" / "config.json").read_text(encoding="utf-8")
         )

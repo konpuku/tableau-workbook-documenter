@@ -20,9 +20,10 @@ from ..ci.diff import (
 )
 from ..ci.report import to_json, to_report_dict
 from ..ci.rules import Finding, count_by_severity, run_checks, studio_invalid_fields
-from ..errors import TwbDocError
+from ..errors import InvalidFileError, TwbDocError
 from ..i18n import JA, Translator
 from ..loader import parse_workbook_xml_bytes
+from ..notes import load_notes, notes_path_for
 from ..parsers import parse_workbook
 from ..renderers import render
 from ..renderers.html import render_html
@@ -98,6 +99,9 @@ class LiveRunner:
         self._prev_findings: tuple[Finding, ...] | None = None
         self._last_out = ""
         self._prev_sheet_ids: dict[str, str] | None = None
+        # notes.json だけが変わったときも設計書を作り直すため、最後の取得結果と更新時刻を持つ
+        self._last_snap: Snapshot | None = None
+        self._notes_mtime: float | None = None
 
     # --- ループ ---------------------------------------------------------------
 
@@ -124,6 +128,8 @@ class LiveRunner:
             snap = self.source.poll()
         except (StudioError, TwbDocError, OSError) as error:
             return self._publish(status=self.source.status(), error=str(error))
+        if snap is None and self._last_snap is not None and self._notes_changed(self._last_snap):
+            snap = self._last_snap
         if snap is None:
             status = self.source.status()
             if status != self.state.status or self.state.error:
@@ -137,6 +143,31 @@ class LiveRunner:
         return True
 
     # --- 処理 ---------------------------------------------------------------
+
+    @staticmethod
+    def notes_path(snap: Snapshot) -> Path | None:
+        """保存済みのワークブックなら、その隣の <名前>.twbdoc/notes.json。"""
+        return notes_path_for(Path(snap.location)) if snap.location else None
+
+    def _notes_mtime_of(self, snap: Snapshot) -> float | None:
+        path = self.notes_path(snap)
+        try:
+            return path.stat().st_mtime if path is not None else None
+        except OSError:
+            return None
+
+    def _notes_changed(self, snap: Snapshot) -> bool:
+        return self._notes_mtime_of(snap) != self._notes_mtime
+
+    def _load_notes(self, snap: Snapshot):
+        self._notes_mtime = self._notes_mtime_of(snap)
+        path = self.notes_path(snap)
+        if path is None:
+            return None
+        try:
+            return load_notes(path, self.t)
+        except InvalidFileError:
+            return None  # 壊れた notes.json があっても監視は止めない
 
     def process(self, snap: Snapshot) -> None:
         t = self.t
@@ -155,7 +186,11 @@ class LiveRunner:
             renames={"worksheet": sheet_renames, "dashboard": sheet_renames},
         )
         new, resolved = diff_findings(self._prev_findings, findings)
-        markdown = render(workbook, generated_at=snap.fetched_at, samples=None, t=t)
+        markdown = render(
+            workbook, generated_at=snap.fetched_at, samples=None, t=t,
+            notes=self._load_notes(snap),
+        )
+        self._last_snap = snap
         html = render_html(
             markdown,
             title=f"{snap.title} " + t("設計書", "Documentation"),
