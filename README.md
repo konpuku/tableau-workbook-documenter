@@ -293,20 +293,39 @@ python -m twbdoc export --studio                 # 編集中のワークブッ�
 ### Tableau Agent スキル (検出 → 修正提案 → 承認後に修正) — Agent 版のみ
 
 `install_skill.bat` をダブルクリックすると、
-`ドキュメント\My Tableau Repository\Tableau Agent\skills` に 2 つのスキル
-(**twbdoc-ci**: CI チェック、**twbdoc-explain**: 説明文の作成) が入ります。
+`ドキュメント\My Tableau Repository\Tableau Agent\skills` に 3 つのスキル
+(**twbdoc-ci**: CI チェック、**twbdoc-explain**: 説明文の作成、**twbdoc-review**: 公開前レビュー) が入ります。
 その後、Tableau Agent のチャットで `/reload-skills` を実行します。
 スキルはインストール時に見つけた Python (同梱 Python を優先) で動くため、
 Python 未導入の PC でも配布用 zip のまま使えます。「CI チェックして」と頼むと、
 エージェントが検出を説明し、修正案 (シート名の変更、計算式へのコメント追加、参照の修正など) を示し、
 **承認したものだけ** Tableau MCP のツールで適用して再チェックします。
 計算フィールドの削除は API が無いため、手順の案内にとどめます。
+コメントのない計算式・命名規則に合わない名前・同じ直書きの数値は、**まとめて提案し、1 回の承認で直します**
+(データソースごとに 1 回の書き戻し)。直したあとに再チェックし、指摘が消えたことを確かめます。
 「この項目はどこで使われている?」「この計算式は何に依存している?」といった質問には、
 `export` の JSON を読んで答えます。
 
 「ダッシュボードと計算式の説明を書いて」と頼むと、**twbdoc-explain** スキルが、
 ワークブックとダッシュボードの目的・読み方、計算フィールドの意味、用語集の下書きを作って見せ、
 **承認したものだけ**を下記の `notes.json` に保存します。
+
+「公開前にレビューして」と頼むと、**twbdoc-review** スキルが、保存済みのファイル (または指定した版) との差分、
+直った問題・残っている問題、Live CI の変更履歴から、変更の要約・公開前のチェック項目・
+Git のコミットメッセージを書きます。ワークブックは変更しません。
+
+### 公開前レビューとまとめて直す計画 (review / fix-plan)
+
+```bash
+python -m twbdoc review --studio                       # 保存済みのファイルとの差分 (JSON)
+python -m twbdoc review new.twbx --base old.twbx       # 2 つの版の差分
+python -m twbdoc fix-plan --studio                     # まとめて直せる指摘 (JSON)
+```
+
+`review` は構造の差分、指摘の新規・解消・残り、Live CI の履歴 (`<名前>.twbdoc\history.jsonl`) を返します。
+`fix-plan` は、コメントのない計算式・命名・直書きの数値 (値ごと) を、直す単位にまとめて
+内部名・データソース・式と一緒に返します。どちらも事実だけを出し、文章や修正案は書きません
+(書くのは Agent 版のスキル)。
 
 ### 説明文の取り込み (notes.json)
 

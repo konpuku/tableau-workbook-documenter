@@ -1,6 +1,6 @@
 ---
 name: twbdoc-ci
-description: Run twbdoc CI checks on the workbook open in Tableau Studio (unused calculated fields and parameters, unresolved references, invalid fields on sheets, duplicate formulas, default sheet names, placeholder calc names, uncommented complex formulas, extract row limits, inconsistent font sizes and fonts, naming conventions, hard-coded numbers in comparisons). Use after editing a workbook, when the user asks to "check", "lint", "CI", "review" or "clean up" the workbook, or before saving or publishing. Explains each finding, proposes a fix, and applies it only after the user approves. Also answers questions about the open workbook's structure (where a field is used, what a calculated field depends on) from twbdoc's workbook export.
+description: Run twbdoc CI checks on the workbook open in Tableau Studio (unused calculated fields and parameters, unresolved references, invalid fields on sheets, duplicate formulas, default sheet names, placeholder calc names, uncommented complex formulas, extract row limits, inconsistent font sizes and fonts, naming conventions, hard-coded numbers in comparisons). Use after editing a workbook, when the user asks to "check", "lint", "CI", "review" or "clean up" the workbook, or before saving or publishing. Explains each finding, proposes a fix, and applies it only after the user approves (several comments, renames or hard-coded numbers together in one approval). Also answers questions about the open workbook's structure (where a field is used, what a calculated field depends on) from twbdoc's workbook export.
 ---
 
 # twbdoc CI for the open workbook
@@ -44,7 +44,8 @@ each per rule unless the user asks for detail. Do not dump the raw JSON.
 
 For each fix, say exactly what will change and ask the user to approve it. Apply
 one approved fix at a time, then run the check again and confirm the finding is
-gone (its `id` no longer appears).
+gone (its `id` no longer appears). When there are several findings of the kinds
+below, fix them together instead ("Fixing many findings at once").
 
 ### Changing an existing calculated field or parameter
 
@@ -64,6 +65,45 @@ stays unchanged and a duplicate appears. To change an existing field:
 Use `author-calc` only to add a new calculated field, and `author-parameter` only
 to add a new parameter.
 
+### Fixing many findings at once
+
+Comments, names and hard-coded numbers can be fixed in one approval instead of
+one finding at a time. Get the groups from:
+
+```
+"<this skill folder>\scripts\run_ci.cmd" fix-plan
+```
+
+It prints JSON with `batches`. Each item has the `finding_id`, the internal `name`,
+the `display_name`, and for calculated fields the `datasource_name` (for
+`get-datasource-xml`) and the `formula`:
+
+- `batches.comments.items`: calculated fields with a long formula and no comment.
+  Draft one `//` comment for each, from its formula and where it is used.
+- `batches.naming.items`: names that break the team rule (`rule`, `message`,
+  `fix_hint` quote it). `kind` says what it is: sheets and dashboards are renamed
+  with `rename-sheet`; calculated fields and parameters by changing `caption`.
+- `batches.magic_numbers`: one group per number (`value`) with every calculated
+  field that compares against it (`calcs`), most-used first. Propose one
+  parameter or named calculated field per group and the rewritten formulas.
+
+Then:
+
+1. Show the whole batch as one list (`display name — current → proposed`), and
+   ask the user to approve it, or to drop or change single items. Apply only
+   what they approve.
+2. Apply it with as few changes as possible: for each data source, one
+   `get-datasource-xml`, edit every approved `<column>` in it, check each changed
+   formula with `validate-calculated-field`, then one `apply-datasource`. Sheets
+   need one `rename-sheet` each. For a magic-number group, first create the
+   parameter (`author-parameter`) or named calculated field (`author-calc`), then
+   rewrite the formulas that use the number.
+3. Run the check again and confirm that every `finding_id` of the batch is gone.
+   Report any that remain and why (for example a formula that failed to validate).
+
+If `validate-calculated-field` rejects a formula, leave that field unchanged,
+apply the rest, and tell the user which one failed.
+
 | rule | how to fix |
 |---|---|
 | `invalid-field` (error) | Find the sheet and shelf in the message. Replace the field or remove it with `remove-field` / `refine-worksheet`. |
@@ -72,13 +112,13 @@ to add a new parameter.
 | `duplicate-formula` | Propose keeping one field. Repoint the formulas that use the others to it ("Changing an existing calculated field"), then ask the user to delete the others by hand. |
 | `default-sheet-name` | Suggest a descriptive name based on the sheet's content (`get-sheet-info`), and rename with `rename-sheet` after approval. |
 | `placeholder-calc-name` | Suggest a meaningful name from the formula and rename it ("Changing an existing calculated field"). |
-| `uncommented-complex-calc` | Draft a `//` comment that explains the intent, show it, and add it as a `//` line at the top of the formula ("Changing an existing calculated field"). |
+| `uncommented-complex-calc` | Draft a `//` comment that explains the intent, show it, and add it as a `//` line at the top of the formula ("Changing an existing calculated field"). With several, use the `comments` batch ("Fixing many findings at once"). |
 | `orphan-worksheet` | Ask whether it is a scratch sheet (hide or delete it with `delete-sheet`) or should be placed on a dashboard. |
 | `extract-row-limit` | Ask the user to remove the row limit in Edit Extract. |
 | `inconsistent-font-size` | The message names the sheet, the role (title, tooltip, axis title…) and the size to match. Confirm the difference is not intended (a KPI title may be bigger on purpose), then set that sheet's size with `format-worksheets`. For many sheets, propose the change for all of them at once and apply after one approval. |
-| `naming-convention`, `naming-kind-mismatch` | The message quotes the team rule. Propose a new name that follows it (for a mismatch, say which part of the name no longer matches the formula), then rename it after approval: sheets with `rename-sheet`, calculated fields and parameters as in "Changing an existing calculated field". Renaming a calculated field does not break formulas that use it. Propose several renames together for one approval when there are many. |
-| `naming-whitespace` | Propose the name without the extra spaces and rename after approval. |
-| `magic-number` | Ask what the number means. If users should change it, propose a parameter (`author-parameter`); if it is fixed, a new named calculated field such as `Target Margin = 0.1` (`author-calc`). Then rewrite every formula that uses the same number (the message lists them) to refer to it, as in "Changing an existing calculated field", after one approval. For a year, propose a relative date such as `DATEDIFF('year', [Date], TODAY()) = 0` instead. If the number is intentional, offer to add it to `"magic_numbers": {"allow": [...]}` in `.twbdoc.json`. |
+| `naming-convention`, `naming-kind-mismatch` | The message quotes the team rule. Propose a new name that follows it (for a mismatch, say which part of the name no longer matches the formula), then rename it after approval: sheets with `rename-sheet`, calculated fields and parameters as in "Changing an existing calculated field". Renaming a calculated field does not break formulas that use it. With several, use the `naming` batch ("Fixing many findings at once"). |
+| `naming-whitespace` | Propose the name without the extra spaces and rename after approval (with several, use the `naming` batch). |
+| `magic-number` | Ask what the number means. If users should change it, propose a parameter (`author-parameter`); if it is fixed, a new named calculated field such as `Target Margin = 0.1` (`author-calc`). Then rewrite every formula that uses the same number to refer to it, as in "Changing an existing calculated field", after one approval: the `magic_numbers` batch lists them per number. For a year, propose a relative date such as `DATEDIFF('year', [Date], TODAY()) = 0` instead. If the number is intentional, offer to add it to `"magic_numbers": {"allow": [...]}` in `.twbdoc.json`. |
 | `inconsistent-font-family` | Propose one spelling or one allowed font and list the sheets that change; apply with `format-worksheets` after approval. |
 | `deep-dependency`, `comment-coverage`, `unused-datasource` | Informational: explain and suggest, do not change anything unless asked. |
 

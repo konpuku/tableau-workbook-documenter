@@ -212,11 +212,15 @@ python -m twbdoc export --studio                 # the workbook open in Tableau 
 ```
 
 Agent edition: double-click `install_skill.bat` to install the Tableau Agent skills
-**twbdoc-ci** (CI checks) and **twbdoc-explain** (descriptions).
+**twbdoc-ci** (CI checks), **twbdoc-explain** (descriptions) and **twbdoc-review**
+(pre-publish review).
 The skill runs with the Python found at install time (the bundled Python first), so it
 works from the distributed zip on PCs without Python. After
 `/reload-skills`, ask the agent to "run the CI check": it explains each finding, proposes
 a fix, and applies only the fixes you approve, using Tableau MCP tools, then checks again.
+Uncommented formulas, names that break the rule and repeated hard-coded numbers are
+proposed together and fixed in **one approval** (one write-back per data source), and
+the check is run again to confirm they are gone.
 Questions such as "where is this field used?" are answered from the `export` JSON.
 Ask the agent to "describe the dashboards and calculated fields" and **twbdoc-explain**
 drafts the purpose of the workbook and each dashboard, how to read them, what each
@@ -240,6 +244,22 @@ python -m twbdoc notes apply book.twbx --draft draft.json   # merge a draft and 
 
 `notes apply` adds the formula hashes and keeps `"human"` items (`--dry-run` to preview,
 `--source human` for descriptions you wrote yourself). twbdoc itself uses no generative AI.
+
+Ask the agent to "review before publishing" and **twbdoc-review** summarises what changed
+since the saved file (or a version you give), what was fixed and what remains, using the
+Live CI history too, and writes publish notes and a Git commit message. It does not change
+the workbook. The facts come from two commands that also work on their own:
+
+```bash
+python -m twbdoc review --studio                   # changes since the saved file (JSON)
+python -m twbdoc review new.twbx --base old.twbx   # compare two versions
+python -m twbdoc fix-plan --studio                 # findings grouped for bulk fixes (JSON)
+```
+
+`review` returns the structural changes, new / resolved / remaining findings and the Live
+CI history (`<name>.twbdoc\history.jsonl`). `fix-plan` groups uncommented formulas, names
+and hard-coded numbers (per value) with the internal names, data sources and formulas
+needed to fix them. Both report facts only; the wording and fixes come from the skills.
 
 ## What the documentation contains
 
