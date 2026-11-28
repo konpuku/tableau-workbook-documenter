@@ -42,3 +42,39 @@ def test_本文に区切り線の_dash_を使わない() -> None:
     assert [i for i, line in enumerate(lines) if line.strip() == "---"][1:] == [
         lines.index("---", 1)
     ]
+
+
+def test_質問に答えるときは_export_を使う() -> None:
+    # SKILL.md が案内するキーは export の JSON に実在するものだけにする (#32)
+    from test_export import CALC_KEYS, FIELD_KEYS, TOP_LEVEL_KEYS
+
+    text = SKILL.read_text(encoding="utf-8")
+    assert r'\scripts\run_ci.cmd" export' in text
+    section = text[text.index("## 4. Answer questions"):]
+    named = set(re.findall(r"`([a-z_]+)(?:\[\])?`", section))
+    known = TOP_LEVEL_KEYS | CALC_KEYS | FIELD_KEYS | {
+        "fields", "filters", "dashboards", "worksheets", "unsaved", "kind",
+        "field", "calculated_field", "parameter", "unknown",
+    }
+    assert named <= known, named - known
+
+
+def test_スキルのスクリプトは_export_を渡せる(monkeypatch) -> None:
+    import importlib.util
+    import sys
+
+    import twbdoc.cli
+
+    script = SKILL.parent / "scripts" / "twbdoc_ci.py"
+    spec = importlib.util.spec_from_file_location("twbdoc_ci", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(twbdoc.cli, "main", lambda args: calls.append(args) or 0)
+    monkeypatch.setenv("TWBDOC_APP", str(SKILL.parents[2]))
+    monkeypatch.setattr(sys, "argv", ["twbdoc_ci.py", "export"])
+    assert module.main() == 0
+    monkeypatch.setattr(sys, "argv", ["twbdoc_ci.py"])
+    assert module.main() == 0
+    assert calls[0] == ["export", "--studio"]
+    assert calls[1][:2] == ["check", "--studio"]

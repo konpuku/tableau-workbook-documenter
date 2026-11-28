@@ -3,6 +3,7 @@
 使い方:
     python -m twbdoc <file.twbx> [<file2.twb> ...] [--output <dir>] [--lang ja|en]
     python -m twbdoc check <file.twbx | --studio> [--format json] [--fail-on warning]
+    python -m twbdoc export <file.twbx | --studio> [--output <file.json>]
     python -m twbdoc watch [<file.twbx>] [--port 8765] [--open]
     python -m twbdoc studio-status
 

@@ -199,11 +199,24 @@ conversion), comparisons with `INDEX()` / `SIZE()` / `FIRST()` / `LAST()` or wit
 choice codes such as `[Parameters].[Select] = 2`), and digits inside
 strings or comments. List other numbers to skip in `"magic_numbers": {"allow": [0.5, 12]}`.
 
+`python -m twbdoc export` writes the structure of a workbook as JSON for other tools and
+the Tableau Agent: data sources and fields, calculated fields (formulas with display names
+and with internal names), lineage (direct and all upstream dependencies), what references
+each field, where each is used on sheets, parameters, filters, dashboards and actions. The
+shape is versioned with `schema_version` (currently 1). It uses no generative AI and is in
+both editions.
+
+```bash
+python -m twbdoc export book.twbx -o book.json   # a saved workbook
+python -m twbdoc export --studio                 # the workbook open in Tableau Studio
+```
+
 Agent edition: double-click `install_skill.bat` to install the **twbdoc-ci** skill for the Tableau Agent.
 The skill runs with the Python found at install time (the bundled Python first), so it
 works from the distributed zip on PCs without Python. After
 `/reload-skills`, ask the agent to "run the CI check": it explains each finding, proposes
 a fix, and applies only the fixes you approve, using Tableau MCP tools, then checks again.
+Questions such as "where is this field used?" are answered from the `export` JSON.
 
 ## What the documentation contains
 
