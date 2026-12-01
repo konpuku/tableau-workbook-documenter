@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 from twbdoc.ci.rules import RULE_IDS
 
 SKILL = Path(__file__).resolve().parents[1] / "app" / "skills" / "twbdoc-ci" / "SKILL.md"
@@ -86,11 +88,43 @@ def test_スキルのスクリプトは_export_を渡せる(monkeypatch) -> None
 EXPLAIN = SKILL.parents[1] / "twbdoc-explain" / "SKILL.md"
 
 
-def test_説明スキルの_frontmatter_と区切り線() -> None:
-    lines = EXPLAIN.read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "---" and lines[1] == "name: twbdoc-explain"
+REVIEW = SKILL.parents[1] / "twbdoc-review" / "SKILL.md"
+LAUNCHER = r'"<this skill folder>\..\twbdoc-ci\scripts\run_ci.cmd"'
+
+
+
+@pytest.mark.parametrize("path", [EXPLAIN, REVIEW], ids=["explain", "review"])
+def test_追加スキルの_frontmatter_と区切り線(path: Path) -> None:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "---" and lines[1] == f"name: {path.parent.name}"
     assert lines[2].startswith("description: ")
     assert [i for i, line in enumerate(lines) if line.strip() == "---"] == [0, 3]
+
+
+def test_レビュースキルは_review_を読み_ワークブックを変えない() -> None:
+    text = REVIEW.read_text(encoding="utf-8")
+    assert f"{LAUNCHER} review" in text and "--base" in text
+    # review の JSON のキーと合わせる
+    for key in ("changes", "base_file", "base_summary", "resolved", "remaining", "history"):
+        assert f"`{key}" in text, key
+    assert "Do not change the workbook" in text
+
+
+def test_まとめて直す手順は_fix_plan_の形と一致する() -> None:
+    from twbdoc.ci.config import CheckConfig
+    from twbdoc.ci.plan import fix_plan
+    from twbdoc.model import Workbook, WorkbookMeta
+
+    text = SKILL.read_text(encoding="utf-8")
+    assert r'\scripts\run_ci.cmd" fix-plan' in text
+    section = text[text.index("### Fixing many findings at once"):text.index("| rule |")]
+    batches = fix_plan(Workbook(meta=WorkbookMeta(source_file="x")), (), CheckConfig())["batches"]
+    for name in batches:
+        assert f"batches.{name}" in section, name
+    for key in ("finding_id", "datasource_name", "display_name", "calcs", "value"):
+        assert f"`{key}`" in section, key
+    # 1 回の承認で、データソースごとに 1 回の apply-datasource
+    assert "one approval" in section and "one `apply-datasource`" in section
 
 
 def test_説明スキルは_twbdoc_ci_の起動ファイルで_notes_を使う() -> None:

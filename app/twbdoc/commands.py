@@ -6,6 +6,8 @@
     python -m twbdoc export --studio                    # 編集中のワークブックの構造
     python -m twbdoc notes status book.twbx             # 説明 (notes.json) の有無・古さ
     python -m twbdoc notes apply --draft d.json --studio  # 説明の下書きを結合して保存
+    python -m twbdoc review --studio                    # 保存済みとの差分・指摘の新規/解消/残り
+    python -m twbdoc fix-plan --studio                  # まとめて直せる指摘を直す単位ごとに
     python -m twbdoc watch                              # Tableau Studio を監視
     python -m twbdoc watch book.twbx                    # 保存済みファイルを監視
 
@@ -35,7 +37,7 @@ EXIT_INPUT_ERROR = 2
 EXIT_CHECK_FAILED = 5
 EXIT_STUDIO_UNAVAILABLE = 6
 
-SUBCOMMANDS = ("check", "export", "notes", "watch", "studio-status")
+SUBCOMMANDS = ("check", "export", "notes", "review", "fix-plan", "watch", "studio-status")
 
 
 def run_subcommand(argv: list[str]) -> int:
@@ -46,6 +48,10 @@ def run_subcommand(argv: list[str]) -> int:
         return export_main(rest)
     if command == "notes":
         return notes_main(rest)
+    if command == "review":
+        return review_main(rest)
+    if command == "fix-plan":
+        return fix_plan_main(rest)
     if command == "studio-status":
         return studio_status_main(rest)
     return watch_main(rest)
@@ -394,6 +400,129 @@ def notes_main(argv: list[str]) -> int:
         return EXIT_INPUT_ERROR
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return EXIT_OK
+
+
+# --- review / fix-plan -----------------------------------------------------
+
+
+def _target_parser(prog: str, description: str) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=prog, description=description)
+    parser.add_argument("file", nargs="?", help="the workbook (.twbx / .twb)")
+    parser.add_argument("--studio", action="store_true", help="use the workbook open in Tableau Studio")
+    parser.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
+    parser.add_argument("--config", type=Path, default=None, help="path to .twbdoc.json")
+    parser.add_argument("--output", "-o", type=Path, default=None, help="write to this file instead of stdout")
+    parser.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    return parser
+
+
+def _load_checked(args, t: Translator):
+    """ファイルか --studio のワークブックを読み、検査する。
+
+    (終了コード, Workbook | None, 検出, 保存先のパス | None, 設定) を返す。
+    """
+    if bool(args.file) == bool(args.studio):
+        print(t("[エラー] ファイルか --studio のどちらか 1 つを指定してください。",
+                "[Error] Give either one input file or --studio."), file=sys.stderr)
+        return EXIT_INPUT_ERROR, None, (), None, None
+    if args.studio:
+        code, workbook, info, diagnostics = _load_studio(args.workbook, t, with_diagnostics=True)
+        if workbook is None:
+            return code, None, (), None, None
+        location = Path(info["location"]) if info.get("location") else None
+        sheet_names = {s.get("id", ""): s.get("name", "") for s in info.get("worksheets", []) or []}
+        extra = studio_invalid_fields(diagnostics, sheet_names, t)
+    else:
+        location = Path(args.file)
+        try:
+            workbook = parse_workbook(load_workbook_xml(location, t), source_file=location.name)
+        except InvalidFileError as error:
+            print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+            return EXIT_INPUT_ERROR, None, (), None, None
+        except Exception as error:  # noqa: BLE001
+            print(f"{t('[エラー]', '[Error]')} {location.name}: {error}", file=sys.stderr)
+            return EXIT_PARSE_ERROR, None, (), None, None
+        extra = ()
+    try:
+        config = load_config(args.config or find_config(location or Path.cwd()), t)
+    except InvalidFileError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR, None, (), None, None
+    findings = run_checks(workbook, t, extra, config)
+    return EXIT_OK, workbook, findings, location, config
+
+
+def _print_json(data: dict, output: Path | None, t: Translator) -> int:
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    if output is None:
+        print(text)
+        return EXIT_OK
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text + "\n", encoding="utf-8")
+    except OSError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    return EXIT_OK
+
+
+def review_main(argv: list[str]) -> int:
+    """公開前レビューの材料: 基準との差分、指摘の新規・解消・残り、Live CI の履歴。"""
+    from .ci.review import read_history, review_report
+
+    parser = _target_parser(
+        "twbdoc review",
+        "Compare the workbook with a base version (by default, for --studio, the "
+        "saved file of the open workbook) and report the changes, new / resolved / "
+        "remaining findings and the Live CI history, as JSON.",
+    )
+    parser.add_argument("--base", type=Path, default=None,
+                        help="the version to compare with (default for --studio: the saved file)")
+    args = parser.parse_args(argv)
+    t = get_translator(args.lang)
+    code, workbook, findings, location, config = _load_checked(args, t)
+    if workbook is None:
+        return code
+    base_path = args.base
+    if base_path is None and args.studio and location is not None and location.is_file():
+        base_path = location
+    base = base_findings = None
+    if base_path is not None:
+        try:
+            base = parse_workbook(load_workbook_xml(base_path, t), source_file=base_path.name)
+        except InvalidFileError as error:
+            print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+            return EXIT_INPUT_ERROR
+        except Exception as error:  # noqa: BLE001
+            print(f"{t('[エラー]', '[Error]')} {base_path.name}: {error}", file=sys.stderr)
+            return EXIT_PARSE_ERROR
+        base_findings = run_checks(base, t, (), config)
+    history = []
+    if location is not None:
+        history = read_history(location.parent / f"{location.stem}.twbdoc" / "history.jsonl")
+    data = review_report(workbook, findings, base, base_findings, history, t)
+    data["base_file"] = None if base_path is None else str(base_path)
+    return _print_json(data, args.output, t)
+
+
+def fix_plan_main(argv: list[str]) -> int:
+    """まとめて直せる指摘 (コメント・命名・直書きの数値) を、直す単位ごとに JSON で出す。"""
+    from .ci.plan import fix_plan
+
+    parser = _target_parser(
+        "twbdoc fix-plan",
+        "Group the findings that can be fixed together (uncommented formulas, "
+        "names, hard-coded numbers by value) with the internal names, data "
+        "sources and formulas needed to fix them, as JSON.",
+    )
+    args = parser.parse_args(argv)
+    t = get_translator(args.lang)
+    code, workbook, findings, _, config = _load_checked(args, t)
+    if workbook is None:
+        return code
+    data = fix_plan(workbook, findings, config)
+    data["workbook"] = workbook.meta.source_file
+    return _print_json(data, args.output, t)
 
 
 # --- watch -----------------------------------------------------------------

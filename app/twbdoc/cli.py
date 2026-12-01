@@ -5,6 +5,8 @@
     python -m twbdoc check <file.twbx | --studio> [--format json] [--fail-on warning]
     python -m twbdoc export <file.twbx | --studio> [--output <file.json>]
     python -m twbdoc notes status|apply <file.twbx | --studio> [--draft <draft.json>]
+    python -m twbdoc review <file.twbx | --studio> [--base <old.twbx>]
+    python -m twbdoc fix-plan <file.twbx | --studio>
     python -m twbdoc watch [<file.twbx>] [--port 8765] [--open]
     python -m twbdoc studio-status
 

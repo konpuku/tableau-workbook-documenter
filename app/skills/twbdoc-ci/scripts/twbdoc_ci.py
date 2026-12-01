@@ -1,6 +1,7 @@
 """Tableau Agent スキル用: 開いているワークブックを twbdoc で検査し JSON を出力する。
 最初の引数が export なら、検査の代わりにワークブックの構造 (twbdoc export) を出力する。
 notes なら、説明文 (notes.json) の状況確認・下書きの結合 (twbdoc notes) を行う。
+review / fix-plan なら、公開前レビューの材料・まとめて直す計画を出力する。
 
 Tableau Agent は install_skill.ps1 が書き出す run_ci.cmd 経由でこれを実行する。
 twbdoc の app フォルダは、同じく install_skill.ps1 が書き出す config.json の
@@ -16,6 +17,10 @@ import json
 import os
 import sys
 from pathlib import Path
+
+
+# 開いているワークブック (--studio) に対して実行するサブコマンド
+STUDIO_COMMANDS = ("export", "notes", "review", "fix-plan")
 
 
 def _twbdoc_app() -> Path | None:
@@ -42,11 +47,10 @@ def main() -> int:
     from twbdoc.cli import main as twbdoc_main
 
     rest = sys.argv[1:]
-    if rest[:1] == ["export"]:
-        args = ["export", "--studio", *rest[1:]]
-    elif rest[:1] == ["notes"]:
-        # notes status / notes apply --draft <file> (twbdoc-explain スキルが使う)
-        args = ["notes", *rest[1:], "--studio"]
+    if rest[:1] and rest[0] in STUDIO_COMMANDS:
+        # export / notes status / notes apply --draft <file> / review / fix-plan
+        # (twbdoc-explain・twbdoc-review スキルも使う)
+        args = [*rest, "--studio"]
     else:
         args = ["check", "--studio", "--format", "json", "--fail-on", "error", *rest]
     return twbdoc_main(args)
