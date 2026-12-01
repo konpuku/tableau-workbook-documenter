@@ -11,7 +11,8 @@ CLI ツール。企業の Windows 環境を想定し、**生成 AI・インタ�
 配布は 2 つの版 (`app/build_distribution.ps1 -Edition`):
 
 - **単体版 (Standalone)**: 生成 AI を使わない外部ツール。設計書・CI チェック・Live CI。
-- **Agent 版 (Agent)**: 単体版 + Tableau Agent のスキル (`app/skills`, `install_skill.bat`)。
+- **Agent 版 (Agent)**: 単体版 + Tableau Agent のスキル (`app/skills`, `install_skill.bat`) と
+  Live CI を Studio のパネルに出すワークスペース拡張機能 (`app/studio_extension`)。
   生成 AI は Tableau Agent 自身が担当し、twbdoc 本体は事実 (JSON) を渡すだけ。
 
 共通部分 (`app/twbdoc/`) は版で分岐させない。Agent 版だけのファイルを足したら、

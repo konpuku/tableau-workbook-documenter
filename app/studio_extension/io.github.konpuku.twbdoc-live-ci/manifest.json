@@ -1,0 +1,7 @@
+{
+  "id": "io.github.konpuku.twbdoc-live-ci",
+  "version": "1.0.0",
+  "manifestVersion": "1",
+  "name": "twbdoc Live CI",
+  "description": "Shows the twbdoc Live CI dashboard (CI findings, changes and documentation of the open workbook) in a Tableau Studio side pane."
+}

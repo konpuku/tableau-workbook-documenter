@@ -23,7 +23,7 @@ both; the only difference is the Tableau Agent integration.
 | For | Everyone, including users without a Tableau Plus licence | Users of Tableau Studio and the Tableau Agent (Tableau Plus Creators) |
 | Generative AI | Not used (nothing is sent anywhere) | Uses the Tableau Agent's AI (twbdoc itself does not) |
 | Contents | `generate_doc.bat` (documentation), `live_ci.bat` (Live CI) | Standalone + `install_skill.bat` (Tableau Agent skill) |
-| Live CI | Watches saved files (and unsaved edits when Tableau Studio is available) | Same |
+| Live CI | Watches saved files (and unsaved edits when Tableau Studio is available) | Same, plus a side pane in Tableau Studio |
 
 If unsure, use the standalone edition. With the Agent edition, the skill passes workbook
 content (formulas, field names and so on) to Tableau's generative AI through the Tableau
@@ -155,6 +155,15 @@ a change history (fields, sheets and dashboards added, removed or changed; findi
 new or resolved) and the latest documentation. Files are written to `<name>.twbdoc/`
 next to the workbook (`spec.md`, `spec.html`, `findings.json`, `history.jsonl`), so the
 spec can be versioned in Git alongside the workbook. Access is read-only and local only.
+Each finding has a "Copy request" button that copies a request to paste into the Tableau
+Agent chat. Below 600px wide (the side pane, or a narrow browser window) the counts fit on
+one line, findings show as cards and the documentation opens in the browser.
+
+Agent edition: `install_skill.bat` also registers a workspace extension in
+`Documents\My Tableau Repository\Packages`. Open **twbdoc Live CI** from the **Extensions**
+menu in Tableau Studio to see the dashboard in a side pane while `live_ci.bat` runs (port
+8765; while it is stopped the pane explains how to start it). The pane only displays the
+dashboard and never changes the workbook.
 
 `python -m twbdoc check` runs the same rules for CI pipelines:
 

@@ -108,7 +108,8 @@ jobs:
             "$root/app/skills/twbdoc-ci/SKILL.md",
             "$root/app/skills/twbdoc-ci/scripts/twbdoc_ci.py",
             "$root/app/skills/twbdoc-explain/SKILL.md",
-            "$root/app/skills/twbdoc-review/SKILL.md"
+            "$root/app/skills/twbdoc-review/SKILL.md",
+            "$root/app/studio_extension/io.github.konpuku.twbdoc-live-ci/extensions/ext.trex"
           )
           foreach ($edition in @('standalone', 'agent')) {
             $editionZips = @($zips | Where-Object { $_.Name -like "*-$edition-with-python*" })
@@ -124,7 +125,7 @@ jobs:
               $missing = @($required | Where-Object { $entries -notcontains $_ })
               if ($missing.Count -gt 0) { throw "$($zip.Name) is missing: $($missing -join ', ')" }
               if ($edition -eq 'standalone') {
-                $extra = @($entries | Where-Object { $_ -like "$root/app/skills/*" -or $_ -like "*install_skill*" })
+                $extra = @($entries | Where-Object { $_ -like "$root/app/skills/*" -or $_ -like "$root/app/studio_extension/*" -or $_ -like "*install_skill*" })
                 if ($extra.Count -gt 0) { throw "$($zip.Name) must not contain: $($extra -join ', ')" }
               }
             }

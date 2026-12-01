@@ -18,7 +18,7 @@ Tableau ワークブック (.twbx / .twb) を解析し、設計書 (HTML / Markd
 | 向いている人 | Tableau Plus のライセンスがない人を含む、すべての利用者 | Tableau Studio と Tableau Agent を使える人 (Tableau Plus の Creator) |
 | 生成 AI | 使わない (外部に何も送らない) | Tableau Agent の AI を使う (twbdoc 本体は使わない) |
 | 含まれるもの | `generate_doc.bat` (設計書)、`live_ci.bat` (Live CI) | 単体版 + `install_skill.bat` (Tableau Agent のスキル) |
-| Live CI | 保存したファイルを監視 (Tableau Studio があれば未保存の編集も) | 同左 |
+| Live CI | 保存したファイルを監視 (Tableau Studio があれば未保存の編集も) | 同左 + Tableau Studio の横のパネルに表示 |
 
 迷ったら単体版を使ってください。Agent 版では、スキルを使うときにワークブックの中身
 (計算式・フィールド名など) が Tableau Agent を通じて Tableau の生成 AI に渡ります。
@@ -153,6 +153,15 @@ Tableau Desktop 2026.3.1 以降の **Tableau Studio** で開いているワー�
 - **検出**: エラー / 警告 / 情報の件数と一覧。直前の編集で増えたものに「新規」バッジ
 - **変更履歴**: 計算フィールド・シート・ダッシュボード等の追加 / 削除 / 変更と、検出の新規 / 解消
 - **設計書**: 最新の設計書 HTML
+
+各指摘の「依頼文をコピー」で、Tableau Agent に貼り付けて直してもらうための依頼文をコピーできます。
+幅が 600px 未満のとき (下記のパネルや狭いブラウザ) は、件数を 1 行にまとめ、指摘をカードで表示し、
+設計書はブラウザで開くリンクにします。
+
+**Agent 版: Tableau Studio の横のパネルに表示する** — `install_skill.bat` が、
+ライブ画面を表示するワークスペース拡張機能を `ドキュメント\My Tableau Repository\Packages` に登録します。
+Tableau Studio の **[拡張機能]** メニューの「twbdoc Live CI」でパネルを開き、`live_ci.bat` を起動すると表示されます
+(ポート 8765 の場合。止めている間は起動方法を案内します)。パネルは表示するだけで、ワークブックには触れません。
 
 ワークブックの隣の `<名前>.twbdoc/` に `spec.md` / `spec.html` / `findings.json` / `history.jsonl`
 を書き出します (未保存のワークブックはカレントフォルダの `twbdoc_live/`)。
