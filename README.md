@@ -468,6 +468,9 @@ GitHub や VS Code の標準プレビューではクリックが効かないた�
 
 ## 構成
 
+全体の構成・データの流れ・人と AI の役割分担・拡張のしかたは
+[docs/architecture.md](docs/architecture.md) にまとめています。
+
 ```text
 twb_doc_generator/
 ├── generate_doc.bat      # 起動用 (ダブルクリック / D&D)。ユーザーが触るのはこれだけ

@@ -377,6 +377,11 @@ so the documentation can answer "what is actually in this field?".
   not included in extracts, so they cannot be read)
 - Use `--no-sample` to skip sampling entirely (for confidential data)
 
+## Architecture
+
+The overall structure, data flows, the split of roles between people and AI, and how to
+extend twbdoc are described in [docs/architecture.en.md](docs/architecture.en.md).
+
 ## Terminology
 
 Terms follow the official Tableau Help in both languages, for example

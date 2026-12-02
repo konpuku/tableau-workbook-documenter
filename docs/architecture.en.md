@@ -1,0 +1,246 @@
+# twbdoc architecture
+
+twbdoc (tableau-workbook-documenter) parses Tableau workbooks (`.twbx` / `.twb`), writes
+documentation, checks maintenance risks as CI, and gives people and AI agents (Tableau Agent)
+the facts they need when they build dashboards together. This document describes the overall
+structure, the data flows and the design rules. For usage, see the [README](../README.en.md).
+(Japanese: [architecture.md](architecture.md))
+
+## 1. Design principles
+
+| Principle | What it means | Why |
+|---|---|---|
+| Standard library only | `app/twbdoc/` runs on the Python standard library alone | It can be distributed to locked-down Windows PCs with a bundled Python and no installation |
+| No generative AI | twbdoc itself is deterministic and never writes prose or fixes | Results are reproducible, work offline and can gate CI |
+| Facts and judgement are separate | twbdoc outputs facts (JSON); Tableau Agent explains and proposes; people decide | Each role has a clear responsibility |
+| AI writes proposals | Anything AI writes carries `source: "ai"` and never overwrites what people wrote | Human judgement is protected and AI output stays identifiable |
+| Files are the source of truth | Settings, descriptions and the catalog are JSON files you can keep in Git | Diffs, reviews and history come for free |
+| Official Tableau terms | Japanese and English wording follows the Tableau help | Users read the same words as on screen |
+
+## 2. Overview
+
+```mermaid
+flowchart LR
+    subgraph inputs[Inputs]
+        file[Saved<br>.twbx / .twb]
+        studio[Tableau Studio<br>External Client API<br>unsaved edits included]
+    end
+
+    subgraph core[twbdoc app/twbdoc standard library only]
+        loader[loader<br>read XML]
+        parsers[parsers<br>XML to model]
+        model[(model<br>immutable dataclasses)]
+        renderers[renderers<br>Markdown / HTML / export JSON]
+        ci[ci<br>rules, diff, review, fix plan]
+        catalog[catalog<br>shared definitions]
+        notes[notes<br>descriptions]
+        live[live<br>watching, local web server]
+    end
+
+    subgraph files[Files kept in Git]
+        cfg[.twbdoc.json<br>CI settings]
+        notesf[name.twbdoc/notes.json<br>descriptions]
+        cat[twbdoc-catalog.json<br>catalog]
+        out[name.twbdoc/<br>spec, findings, history]
+    end
+
+    subgraph users[People and tools]
+        cli[CLI / bat]
+        browser[Browser<br>live dashboard]
+        panel[Studio side pane<br>workspace extension]
+        agent[Tableau Agent<br>skills]
+        human[People<br>review, certify]
+    end
+
+    file --> loader
+    studio --> live --> loader
+    loader --> parsers --> model
+    model --> renderers
+    model --> ci
+    catalog --> ci
+    notes --> renderers
+    cfg --> ci
+    notesf --> notes
+    cat --> catalog
+    ci --> out
+    renderers --> out
+    live --> browser
+    live --> panel
+    cli --> core
+    agent -- run_ci.cmd --> cli
+    agent -- draft apply --> notesf
+    agent -- candidate draft apply --> cat
+    human -- certify, edit --> cat
+    human -- edit --> notesf
+```
+
+## 3. Modules
+
+```text
+app/
+├── twbdoc/                 # the tool (shared by both editions; never branched per edition)
+│   ├── cli.py              # documentation CLI and subcommand dispatch
+│   ├── commands.py         # check / export / notes / review / fix-plan / catalog / watch / studio-status
+│   ├── loader.py           # twbx (zip) / twb to XML; rejects DOCTYPE and ENTITY
+│   ├── model.py            # intermediate model (frozen dataclasses)
+│   ├── parsers/            # XML to model (data sources, calculated fields, sheets, dashboards…)
+│   ├── renderers/          # model to Markdown / HTML / export JSON (per chapter)
+│   ├── health.py           # health check (a documentation chapter; base of the CI rules)
+│   ├── ci/                 # CI: rules, config, diff, review, fix plan, catalog rules
+│   ├── notes.py            # descriptions (notes.json): read, write, merge
+│   ├── catalog.py          # catalog (twbdoc-catalog.json): read, validate, merge, normalise formulas
+│   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server
+│   ├── sampler.py          # sample values (hyper / csv / xlsx)
+│   └── i18n.py             # Japanese and English wording
+├── skills/                 # Tableau Agent skills (Agent edition only)
+│   ├── twbdoc-ci/          # checks, fixes, questions, catalog lookups (entry point: scripts/run_ci.cmd)
+│   ├── twbdoc-explain/     # description drafts (notes.json)
+│   └── twbdoc-review/      # pre-publish review
+├── studio_extension/       # side pane in Studio (workspace extension, Agent edition only)
+└── *.ps1                   # launch, distribution, installation (UTF-8 with BOM)
+```
+
+Parsers and renderers meet only at the **intermediate model**. To add something, add parsing to
+`parsers/`, the type to `model.py` and the output to `renderers/`. CI rules take only the model.
+
+## 4. Main flows
+
+### 4.1 Documentation (generate_doc.bat / `python -m twbdoc book.twbx`)
+
+1. `loader` unpacks the twbx and reads the XML safely.
+2. `parsers` build a `Workbook` model. Formulas are kept both as written (internal names such
+   as `[Calculation_123]`) and with display names.
+3. `renderers` write Markdown per chapter and convert it to HTML. If `notes.json` exists, its
+   descriptions are added, and AI-written ones are labelled.
+
+### 4.2 CI checks (`check`)
+
+- A rule is a pure function from `Workbook` to `Finding`s (id, rule, severity, target, message,
+  fix_hint, fix_tools).
+- The `id` is a **stable ID** built from the rule and the target, so the same problem keeps the
+  same ID across edits. It drives new / resolved detection and exclusions in `.twbdoc.json`.
+- `.twbdoc.json` is searched for from the workbook's folder upwards: severity overrides,
+  exclusions, naming conventions and allowed numbers.
+- When a catalog (`twbdoc-catalog.json`) is found, the catalog rules are added (section 6).
+- Exit code 5 when a finding at `--fail-on` or above exists, so it works in GitHub Actions too.
+
+### 4.3 Live CI (`watch` / live_ci.bat)
+
+```mermaid
+sequenceDiagram
+    participant S as Tableau Studio
+    participant R as LiveRunner
+    participant W as Browser / Studio side pane
+    loop every 2 seconds
+        R->>S: GET /v0/workbook (light: unsaved flag, sheets)
+        alt sheets changed / 5 seconds passed
+            R->>S: GET /v0/workbook/document (XML)
+            R->>R: parse, CI, diff with previous, documentation
+            R-->>W: notify over SSE (/events)
+        end
+    end
+    W->>R: GET /api/state, /spec.html
+```
+
+- Discovery: `%LOCALAPPDATA%\Tableau\Tableau\ExternalApi\<pid>.json` (non-localhost URLs are
+  ignored). The token is never printed.
+- Two-step fetching: the light `/v0/workbook` every time, the heavy XML when the structure
+  changes and at a fixed interval (formula edits do not show in the sheet list).
+- If the workbook cannot be parsed mid-edit, the previous results stay.
+- `notes.json` and the catalog are watched by modification time; a change re-renders even when
+  the workbook is the same.
+- The server listens on `127.0.0.1` only and is read-only. For a saved workbook it writes
+  `spec.md`, `spec.html`, `findings.json` and `history.jsonl` to `<name>.twbdoc/`.
+- Without Studio it falls back to watching the saved file's modification time.
+
+### 4.4 Tableau Agent skills (Agent edition)
+
+```mermaid
+flowchart LR
+    user[User] -- request --> agent[Tableau Agent]
+    agent -- run_ci.cmd check / export / fix-plan / catalog find --> twbdoc[twbdoc CLI]
+    twbdoc -- facts JSON --> agent
+    agent -- explanation, proposed fix --> user
+    user -- approval --> agent
+    agent -- Tableau MCP tools<br>apply-datasource etc. --> studio[Tableau Studio]
+    studio -- change --> live[Live CI] -- finding resolved --> user
+```
+
+- Skills call twbdoc through `scripts/run_ci.cmd`, written at install time, so they work with
+  the Python found then (often the bundled one) even when `python` is not on PATH.
+- twbdoc only returns facts as JSON; the skill (the Tableau Agent's AI) writes the wording and
+  the fixes.
+- The workbook is changed only after the user approves, with Tableau MCP tools. An existing
+  calculated field is changed with `get-datasource-xml` → edit → `validate-calculated-field` →
+  `apply-datasource` (`author-calc` only creates new fields).
+
+## 5. Files and who writes them
+
+| File | Where | Written by | How twbdoc treats it |
+|---|---|---|---|
+| `.twbdoc.json` | the workbook's folder or above | people | read as CI settings |
+| `<name>.twbdoc/notes.json` | next to the workbook | AI (drafts) / people | merged by `notes apply`; AI never overwrites people's items; formula hashes flag stale descriptions |
+| `twbdoc-catalog.json` | the project folder | AI (drafts, candidates) / people (certify, deprecate) | merged by `catalog apply`; only people certify or deprecate |
+| `<name>.twbdoc/spec.*`, `findings.json`, `history.jsonl` | next to the workbook | twbdoc | Live CI output; `review` reads the history |
+
+`source` is `"ai"` or `"human"`. Set it to `"human"` when you edit a file by hand.
+
+## 6. The catalog and the loop that grows it
+
+When the same metric is built separately in several workbooks, names and formulas drift apart.
+The catalog keeps the agreed definitions in one place and compares the workbooks with it.
+
+```mermaid
+flowchart LR
+    find[Find<br>catalog scan<br>same formula, other names] --> cand[Propose<br>AI drafts<br>catalog apply]
+    cand --> agree[Agree<br>people review]
+    agree --> cert[Certify<br>source: human<br>status: certified]
+    cert --> use[Use when building<br>catalog find<br>Live CI findings]
+    use --> find
+    cert -. planned .-> promote[Promote to a semantic layer<br>export warehouse definitions]
+```
+
+- **Comparing formulas**: formulas with display names are normalised (spacing, case, comments
+  and data source names are ignored). Two hashes are compared: one with references to other
+  calculations expanded and one without. **Either matching counts as the same**, so renaming a
+  referenced field does not create false findings.
+- **Rules**: same formula as a certified metric under another name / same name as an entry with a
+  different formula / a deprecated metric in use / same formula as a draft or candidate (info).
+  Comparisons across workbooks run in `catalog scan`.
+- **Status flow**: draft → candidate → certified → deprecated. Only people can certify or
+  deprecate; a catalog with an AI-sourced (`source: "ai"`) certified entry is rejected on load.
+
+## 7. Editions and distribution
+
+| | Standalone | Agent |
+|---|---|---|
+| Generative AI | none | Tableau Agent's AI (twbdoc itself uses none) |
+| Contents | the tool, generate_doc.bat, live_ci.bat | Standalone + skills, install_skill.bat, Studio side pane |
+| Build | `build_distribution.ps1` | `build_distribution.ps1 -Edition Agent` |
+
+- The shared part (`app/twbdoc/`) is never branched per edition. Agent-only files are listed in
+  `$AgentOnlyPaths` in `build_distribution.ps1` and removed from the Standalone zip (also
+  verified in `release.yml`).
+- `install_skill.bat` installs the skills into `My Tableau Repository\Tableau Agent\skills` and
+  the side pane into `My Tableau Repository\Packages`.
+
+## 8. Extending twbdoc
+
+| To add | Steps |
+|---|---|
+| A CI rule | Add a function of the model in `ci/` and call it from `run_checks`. Add the ID to `RULE_IDS` and a row to the twbdoc-ci skill's fix table (a test checks this) |
+| A documentation chapter | Parsing in `parsers/`, types in `model.py`, output in `renderers/`, wording in `i18n` |
+| A command for the skills | Add a subcommand in `commands.py` and route it in `skills/twbdoc-ci/scripts/twbdoc_ci.py` |
+| A catalog field | Change `CatalogEntry`, `parse_catalog` and `entry_to_dict` together and consider `SCHEMA_VERSION` |
+
+Add tests in `tests/` whenever behaviour changes. CI runs on ubuntu / windows × Python 3.10 / 3.12.
+
+## 9. Constraints and known limits
+
+- The External Client API has no events, so Live CI polls.
+- Neither the External Client API nor Tableau MCP can delete calculated fields; deleting is
+  left to the user.
+- Formula comparison is deterministic (normalised text and hashes). Deciding whether two
+  differently written formulas mean the same is left to the agent.
+- Some Tableau calculations depend on the view (table calculations, LOD expressions, filter
+  order), so not all of them can move to a warehouse (#47 will classify them).
