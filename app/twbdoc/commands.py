@@ -11,6 +11,7 @@
     python -m twbdoc catalog scan <フォルダ>            # ワークブック横断の意味のずれ・台帳の候補
     python -m twbdoc catalog apply --draft d.json       # 台帳 (twbdoc-catalog.json) に下書きを結合
     python -m twbdoc catalog status                     # 台帳の状態ごとの件数
+    python -m twbdoc catalog find 利益率 [--formula F]   # 計算を書く前に台帳を探す
     python -m twbdoc watch                              # Tableau Studio を監視
     python -m twbdoc watch book.twbx                    # 保存済みファイルを監視
 
@@ -598,7 +599,45 @@ def _catalog_parser() -> argparse.ArgumentParser:
     status = sub.add_parser("status")
     status.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
     status.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    find = sub.add_parser("find")
+    find.add_argument("query", nargs="?", default="", help="a name, synonym or words in the definition")
+    find.add_argument("--formula", default="", help="a formula (display names) to look up")
+    find.add_argument("--limit", type=int, default=10)
+    find.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
+    find.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    for p in (apply, status, find):
+        p.add_argument("--studio", action="store_true",
+                       help="look for the catalog from the folder of the workbook open in "
+                       "Tableau Studio (used by the Tableau Agent skills)")
+        p.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
     return parser
+
+
+def _catalog_start(args, t: Translator) -> tuple[int, Path | None]:
+    """台帳を探し始めるフォルダ。--studio なら開いているワークブックの保存先、それ以外はカレント。
+
+    (終了コード, フォルダ) を返す。Studio のワークブックが未保存ならフォルダは None、
+    Studio に接続できなければ終了コード 6。
+    """
+    if not getattr(args, "studio", False):
+        return EXIT_OK, Path.cwd()
+    from .live.studio import StudioError, connect
+
+    try:
+        info = connect(workbook=args.workbook).workbook()
+    except StudioError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_STUDIO_UNAVAILABLE, None
+    location = info.get("location")
+    return EXIT_OK, Path(location).parent if location else None
+
+
+def _catalog_not_found(t: Translator) -> int:
+    print(t("[エラー] 台帳 (twbdoc-catalog.json) が見つかりません。ワークブックのフォルダか、"
+            "その上のフォルダに置くか、--catalog で指定してください。",
+            "[Error] The catalog (twbdoc-catalog.json) was not found. Put it in the "
+            "workbook's folder or a folder above it, or give --catalog."), file=sys.stderr)
+    return EXIT_INPUT_ERROR
 
 
 def catalog_main(argv: list[str]) -> int:
@@ -609,6 +648,8 @@ def catalog_main(argv: list[str]) -> int:
             return _catalog_scan(args, t)
         if args.action == "apply":
             return _catalog_apply(args, t)
+        if args.action == "find":
+            return _catalog_find(args, t)
         return _catalog_status(args, t)
     except InvalidFileError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
@@ -689,7 +730,18 @@ def _catalog_apply(args, t: Translator) -> int:
     )
     from .notes import load_notes
 
-    path = args.catalog or find_catalog(Path.cwd()) or Path.cwd() / CATALOG_FILE_NAME
+    code, start = _catalog_start(args, t)
+    if code != EXIT_OK:
+        return code
+    path = args.catalog or find_catalog(start or Path.cwd())
+    if path is None and start is None:
+        # 未保存のワークブックでは、台帳を作る場所が決まらない
+        print(t("[エラー] ワークブックがまだ保存されていないため、台帳の場所が決まりません。"
+                "先にワークブックを保存するか、--catalog で指定してください。",
+                "[Error] The workbook has not been saved yet, so there is no place for the "
+                "catalog. Save the workbook first, or give --catalog."), file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    path = path or start / CATALOG_FILE_NAME
     existing = load_catalog(path, t) if path.is_file() else None
     if args.draft is not None:
         try:
@@ -728,12 +780,41 @@ def _catalog_apply(args, t: Translator) -> int:
 def _catalog_status(args, t: Translator) -> int:
     from .catalog import catalog_status, find_catalog, load_catalog
 
-    path = args.catalog or find_catalog(Path.cwd())
+    code, start = _catalog_start(args, t)
+    if code != EXIT_OK:
+        return code
+    path = args.catalog or find_catalog(start or Path.cwd())
     if path is None or not path.is_file():
-        print(t("[エラー] 台帳 (twbdoc-catalog.json) が見つかりません。",
-                "[Error] The catalog (twbdoc-catalog.json) was not found."), file=sys.stderr)
-        return EXIT_INPUT_ERROR
+        return _catalog_not_found(t)
     print(json.dumps(catalog_status(load_catalog(path, t)), ensure_ascii=False, indent=2))
+    return EXIT_OK
+
+
+def _catalog_find(args, t: Translator) -> int:
+    """計算を書く前に、合意済みの定義が台帳に無いかを探す (Agent 版のスキルが使う)。"""
+    from .catalog import find_catalog, load_catalog
+    from .ci.catalog_rules import search_catalog
+
+    if not args.query and not args.formula:
+        print(t("[エラー] 探す語か --formula を指定してください。",
+                "[Error] Give words to look for, or --formula."), file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    code, start = _catalog_start(args, t)
+    if code != EXIT_OK:
+        return code
+    path = args.catalog or find_catalog(start or Path.cwd())
+    if path is None or not path.is_file():
+        return _catalog_not_found(t)
+    catalog = load_catalog(path, t)
+    matches = search_catalog(catalog, args.query, args.formula, args.limit)
+    result = {
+        "catalog": str(path),
+        "query": args.query,
+        "formula": args.formula,
+        "certified_match": any(m["status"] == "certified" for m in matches),
+        "matches": matches,
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
     return EXIT_OK
 
 

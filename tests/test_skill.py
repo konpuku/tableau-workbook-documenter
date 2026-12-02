@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -35,6 +36,54 @@ def test_既存の修正に_author_calc_を案内しない() -> None:
         if rule == "magic-number":  # 名前付きの定数を新しく作るときだけ使う
             continue
         assert "author-calc" not in row, rule
+
+
+def test_説明文は_1024_文字以内() -> None:
+    # スキルの description は 1024 文字以内 (Agent Skills の上限)
+    for path in sorted(SKILL.parents[1].glob("*/SKILL.md")):
+        line = next(x for x in path.read_text(encoding="utf-8").splitlines() if x.startswith("description: "))
+        assert len(line.removeprefix("description: ")) <= 1024, path.parent.name
+
+
+def test_新しい計算の前に台帳を探す() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    section = text[text.index("### Writing a new calculated field"):text.index("### Fixing many findings")]
+    assert r'\scripts\run_ci.cmd" catalog find' in section
+    assert r'\scripts\run_ci.cmd" catalog apply --draft' in section
+    # 下書きの形は台帳の形と一致させ、AI の書き込みは候補に限る
+    from twbdoc.catalog import parse_catalog
+
+    block = section[section.index("```json") + len("```json"):]
+    draft = block[: block.index("```")]
+    draft = re.sub(r"<[^>]+>", "x", draft)
+    catalog = parse_catalog(json.loads(draft))
+    assert catalog.entries[0].status == "candidate"
+    for key in ("certified", "deprecated", "replaced_by", "rejected", "skipped_human"):
+        assert key in section, key
+
+
+def test_スキルのスクリプトは_catalog_を渡す(monkeypatch) -> None:
+    import importlib.util
+    import sys
+
+    import twbdoc.cli
+
+    script = SKILL.parent / "scripts" / "twbdoc_ci.py"
+    spec = importlib.util.spec_from_file_location("twbdoc_ci", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(twbdoc.cli, "main", lambda args: calls.append(args) or 0)
+    monkeypatch.setenv("TWBDOC_APP", str(SKILL.parents[2]))
+    for argv in (["catalog", "find", "利益率"], ["catalog", "find", "x", "--catalog", "c.json"],
+                 ["catalog", "scan", "folder"]):
+        monkeypatch.setattr(sys, "argv", ["twbdoc_ci.py", *argv])
+        assert module.main() == 0
+    assert calls == [
+        ["catalog", "find", "利益率", "--studio"],
+        ["catalog", "find", "x", "--catalog", "c.json"],
+        ["catalog", "scan", "folder"],
+    ]
 
 
 def test_本文に区切り線の_dash_を使わない() -> None:

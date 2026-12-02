@@ -312,8 +312,15 @@ and then add these rules. Live CI checks again when the catalog changes.
 | `catalog-not-using-certified` | The same formula as a certified metric under another name |
 | `catalog-definition-conflict` | The name of a catalog entry with a different formula (warning when certified, info otherwise) |
 | `catalog-deprecated` | A metric the catalog marks as deprecated |
+| `catalog-matches-candidate` | The same formula as a draft or candidate entry under another name (info: align the names and ask for certification) |
+
+The Live CI header shows the number of entries (and certified entries) in the catalog in
+use, and "Copy request" on a catalog finding asks the agent to follow the catalog without
+changing it.
 
 ```bash
+python -m twbdoc catalog find "Profit Ratio"            # look up by name, synonym or definition (JSON)
+python -m twbdoc catalog find --formula "SUM([Profit]) / SUM([Sales])"   # look up by formula
 python -m twbdoc catalog scan <folder>                  # compare the workbooks under a folder
 python -m twbdoc catalog scan <folder> --format json --fail-on warning
 python -m twbdoc catalog apply --draft draft.json       # merge an AI draft into the catalog
@@ -321,6 +328,12 @@ python -m twbdoc catalog apply --draft draft.json --source human   # written / c
 python -m twbdoc catalog apply --from-notes book.twbdoc\notes.json # import a notes.json glossary
 python -m twbdoc catalog status                         # entries by status (JSON)
 ```
+
+**Agent edition**: before writing a new calculated field, the twbdoc-ci skill looks it up
+with `catalog find` and uses a certified definition when there is one. Otherwise it writes
+the calculation as usual and, after approval, adds it to the catalog as a candidate (the
+skill cannot certify or deprecate). With `--studio`, `catalog find` / `apply` / `status`
+look for the catalog from the folder of the workbook open in Tableau Studio.
 
 Besides the catalog rules, `catalog scan` finds the same formula under different names
 (`catalog-same-formula`) and the same name with different formulas (`catalog-same-name`)

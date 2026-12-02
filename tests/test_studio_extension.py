@@ -81,3 +81,14 @@ class TestLiveHtmlNarrow:
             for key in ("{target}", "{message}", "{rule}", "{id}"):
                 assert key in prompt
         assert "navigator.clipboard" in html and 'execCommand("copy")' in html
+
+    def test_台帳のルールは台帳に合わせる依頼文にする(self) -> None:
+        html = self._html()
+        prompts = re.findall(r'catalogPrompt: "([^"\n]*)"', html)
+        assert len(prompts) == 2
+        for prompt in prompts:
+            assert "twbdoc-catalog.json" in prompt
+            for key in ("{target}", "{message}", "{rule}", "{id}"):
+                assert key in prompt
+        assert 'f.rule.indexOf("catalog-") === 0' in html
+        assert "state.catalog" in html

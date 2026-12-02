@@ -133,6 +133,8 @@ html.narrow #spec { display: none; }
       hintL: "修正のヒント", copy: "依頼文をコピー", copied: "コピーしました", copyManual: "次の文をコピーしてください:",
       openSpec: "設計書をブラウザで開く", copyUrl: "設計書の URL をコピー",
       prompt: "twbdoc-ci スキルで、次の指摘を直してください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
+      catalogPrompt: "twbdoc-ci スキルで、台帳 (twbdoc-catalog.json) の定義に合わせて次の指摘を直してください。台帳そのものは変更しないでください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
+      catalog: "台帳 {n} 件 (認定 {c})",
       kinds: { added: "追加", removed: "削除", changed: "変更" },
       cats: { calc: "計算フィールド", parameter: "パラメーター", worksheet: "ワークシート", dashboard: "ダッシュボード", datasource: "データソース", action: "アクション" } },
     en: { error: "Errors", warning: "Warnings", info: "Info", findings: "Findings", history: "Changes", spec: "Documentation",
@@ -143,6 +145,8 @@ html.narrow #spec { display: none; }
       hintL: "How to fix", copy: "Copy request", copied: "Copied", copyManual: "Copy this text:",
       openSpec: "Open the documentation in the browser", copyUrl: "Copy the documentation URL",
       prompt: "Use the twbdoc-ci skill to fix this finding.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
+      catalogPrompt: "Use the twbdoc-ci skill to fix this finding so that it follows the catalog (twbdoc-catalog.json). Do not change the catalog itself.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
+      catalog: "Catalog: {n} entries ({c} certified)",
       kinds: { added: "Added", removed: "Removed", changed: "Changed" },
       cats: { calc: "Calculated field", parameter: "Parameter", worksheet: "Worksheet", dashboard: "Dashboard", datasource: "Data source", action: "Action" } }
   };
@@ -183,7 +187,9 @@ html.narrow #spec { display: none; }
     else fallback();
   }
   function requestText(f) {
-    return L.prompt.replace("{target}", f.target).replace("{message}", f.message)
+    // 台帳のルール (catalog-*) は、台帳に合わせて直す依頼にする (台帳は人が管理する)
+    var template = f.rule.indexOf("catalog-") === 0 ? L.catalogPrompt : L.prompt;
+    return template.replace("{target}", f.target).replace("{message}", f.message)
       .replace("{rule}", f.rule).replace("{id}", f.id);
   }
   function copyButton(f) {
@@ -270,7 +276,11 @@ html.narrow #spec { display: none; }
     document.title = (state.summary.error + state.summary.warning ? "⚠ " : "") + (state.workbook || "twbdoc") + " — Live CI";
     var unsaved = document.getElementById("unsaved");
     unsaved.hidden = !st.unsaved; unsaved.textContent = L.unsaved;
-    document.getElementById("source").textContent = (L[st.source] || st.source || "") + " · " + (st.connected ? L.connected : L.disconnected);
+    var source = (L[st.source] || st.source || "") + " · " + (st.connected ? L.connected : L.disconnected);
+    var cat = state.catalog;
+    if (cat) source += " · " + L.catalog.replace("{n}", cat.entries).replace("{c}", cat.certified);
+    var sourceNode = document.getElementById("source");
+    sourceNode.textContent = source; sourceNode.title = cat ? cat.path : "";
     var hint = document.getElementById("hint");
     hint.hidden = st.source !== "file"; hint.textContent = L.fileHint;
     document.getElementById("updated").textContent = state.updated_at ? L.updated + state.updated_at.replace("T", " ") : "";
