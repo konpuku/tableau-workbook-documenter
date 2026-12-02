@@ -571,7 +571,10 @@ def _catalog_parser() -> argparse.ArgumentParser:
         "(twbdoc-catalog.json) shared by the workbooks in a project. 'scan' "
         "compares workbooks with each other and with the catalog; 'apply' merges "
         "a draft (entries written by people are kept, and only people can certify "
-        "or deprecate); 'status' counts the entries by status.",
+        "or deprecate); 'status' counts the entries by status; 'verify' records a "
+        "comparison of values between Tableau and the replacement (for example a "
+        "warehouse); 'export' writes the certified metrics as dbt Semantic Layer YAML "
+        "for review in a pull request (twbdoc never writes to the warehouse).",
     )
     sub = parser.add_subparsers(dest="action", required=True)
     scan = sub.add_parser("scan")
@@ -605,7 +608,37 @@ def _catalog_parser() -> argparse.ArgumentParser:
     find.add_argument("--limit", type=int, default=10)
     find.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
     find.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
-    for p in (apply, status, find):
+    verify = sub.add_parser("verify")
+    verify.add_argument("id", help="the catalog entry id")
+    verify.add_argument("--tableau-value", type=float, required=True,
+                        help="the value from the calculated field in Tableau")
+    verify.add_argument("--target-value", type=float, required=True,
+                        help="the value from the replacement (for example the warehouse metric)")
+    verify.add_argument("--condition", required=True,
+                        help="the condition both values were computed under "
+                        "(dimensions, filters, period)")
+    verify.add_argument("--target", default="", help="what was compared against (for example dbt: gross_margin)")
+    verify.add_argument("--from-workbook", default="", help="the workbook the Tableau value came from")
+    verify.add_argument("--tolerance", type=float, default=1e-9,
+                        help="relative tolerance for a match (default 1e-9)")
+    verify.add_argument("--source", choices=("ai", "human"), default="ai",
+                        help="who recorded the comparison (default ai)")
+    verify.add_argument("--date", default="", help="date of the comparison (default today, YYYY-MM-DD)")
+    verify.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
+    verify.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    export = sub.add_parser("export")
+    export.add_argument("--format", choices=("dbt",), default="dbt")
+    export.add_argument("--model", required=True, help="the dbt model the metrics are defined on")
+    export.add_argument("--time-dimension", default="",
+                        help="the model's time dimension (defaults.agg_time_dimension)")
+    export.add_argument("--columns", type=Path, default=None,
+                        help='JSON mapping Tableau field names to SQL columns, e.g. {"Sales": "sales_amount"}')
+    export.add_argument("--require-verified", action="store_true",
+                        help="export only metrics whose latest value comparison matched")
+    export.add_argument("--output", "-o", type=Path, default=None, help="write the YAML to this file")
+    export.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
+    export.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    for p in (apply, status, find, verify, export):
         p.add_argument("--studio", action="store_true",
                        help="look for the catalog from the folder of the workbook open in "
                        "Tableau Studio (used by the Tableau Agent skills)")
@@ -650,6 +683,10 @@ def catalog_main(argv: list[str]) -> int:
             return _catalog_apply(args, t)
         if args.action == "find":
             return _catalog_find(args, t)
+        if args.action == "verify":
+            return _catalog_verify(args, t)
+        if args.action == "export":
+            return _catalog_export(args, t)
         return _catalog_status(args, t)
     except InvalidFileError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
@@ -787,6 +824,92 @@ def _catalog_status(args, t: Translator) -> int:
     if path is None or not path.is_file():
         return _catalog_not_found(t)
     print(json.dumps(catalog_status(load_catalog(path, t)), ensure_ascii=False, indent=2))
+    return EXIT_OK
+
+
+def _catalog_verify(args, t: Translator) -> int:
+    """数値の突き合わせの結果を台帳の項目に記録する。一致しなければ終了コード 5。"""
+    from dataclasses import replace
+    from datetime import date
+
+    from .catalog import Verification, find_catalog, load_catalog, save_catalog, values_match
+
+    code, start = _catalog_start(args, t)
+    if code != EXIT_OK:
+        return code
+    path = args.catalog or find_catalog(start or Path.cwd())
+    if path is None or not path.is_file():
+        return _catalog_not_found(t)
+    catalog = load_catalog(path, t)
+    entry = catalog.get(args.id)
+    if entry is None:
+        print(t(f"[エラー] 台帳に項目がありません: {args.id}",
+                f"[Error] No catalog entry: {args.id}"), file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    matched = values_match(args.tableau_value, args.target_value, args.tolerance)
+    record = Verification(
+        date=args.date or date.today().isoformat(),
+        condition=args.condition.strip(),
+        tableau_value=args.tableau_value,
+        target_value=args.target_value,
+        matched=matched,
+        target=args.target.strip(),
+        source=args.source,
+        workbook=args.from_workbook.strip(),
+    )
+    updated = replace(entry, verifications=(*entry.verifications, record))
+    entries = tuple(updated if e.id == entry.id else e for e in catalog.entries)
+    save_catalog(path, replace(catalog, entries=entries))
+    result = {
+        "catalog": str(path),
+        "id": entry.id,
+        "matched": matched,
+        "difference": args.target_value - args.tableau_value,
+        "verification": record.to_dict(),
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return EXIT_OK if matched else EXIT_CHECK_FAILED
+
+
+def _catalog_export(args, t: Translator) -> int:
+    """認定済みの指標を dbt Semantic Layer の YAML に書き出す (PR でレビューする雛形)。"""
+    from .catalog import find_catalog, load_catalog
+    from .semantic import exportable_metrics, to_dbt_yaml
+
+    code, start = _catalog_start(args, t)
+    if code != EXIT_OK:
+        return code
+    path = args.catalog or find_catalog(start or Path.cwd())
+    if path is None or not path.is_file():
+        return _catalog_not_found(t)
+    columns: dict[str, str] = {}
+    if args.columns is not None:
+        try:
+            columns = json.loads(args.columns.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as error:
+            raise InvalidFileError(f"{args.columns}: {error}") from error
+        if not isinstance(columns, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in columns.items()
+        ):
+            raise InvalidFileError(
+                t(f"列の対応表は {{\"フィールド名\": \"列\"}} の形にしてください: {args.columns}",
+                  f"The column mapping must be {{\"field name\": \"column\"}}: {args.columns}")
+            )
+    metrics, skipped = exportable_metrics(
+        load_catalog(path, t), columns, args.require_verified, t
+    )
+    output = to_dbt_yaml(metrics, args.model, args.time_dimension, t)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(output, encoding="utf-8")
+    else:
+        sys.stdout.write(output)
+    for item in skipped:
+        print(t(f"[スキップ] {item['id']}: {item['reason']}",
+                f"[Skipped] {item['id']}: {item['reason']}"), file=sys.stderr)
+    if args.output is not None:
+        print(t(f"指標 {len(metrics)} 件を書き出しました: {args.output}",
+                f"Wrote {len(metrics)} metrics: {args.output}"), file=sys.stderr)
     return EXIT_OK
 
 

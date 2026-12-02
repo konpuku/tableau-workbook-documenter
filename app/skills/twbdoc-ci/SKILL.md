@@ -111,6 +111,28 @@ an agreed definition by name and, once you have drafted it, by formula:
   `twbdoc-catalog.json` directly. Certifying a definition belongs to people; the
   command rejects it from the skill.
 
+### Comparing values before certification or promotion
+
+When the user wants to check that a catalog metric gives the same values outside
+Tableau (for example a warehouse metric that will replace the calculated field):
+
+1. Agree with the user on one condition: the dimensions, filters and period (for
+   example "November 2026, all regions"). Use the same condition on both sides.
+2. Get the Tableau value of the calculated field under that condition with the
+   Tableau MCP tools you have (for example `query-datasource`).
+3. Get the other value from the user, or with a tool the user approves. Do not
+   write to the warehouse.
+4. Record it:
+   `"<this skill folder>\scripts\run_ci.cmd" catalog verify <id> --tableau-value <n> --target-value <n> --condition "<condition>" --target "<what was compared>"`.
+   Exit code 0 means the values matched; 5 means they did not (the record is
+   saved either way). Report the difference, and for FIXED LOD expressions
+   mention that filters may explain it (`promotion.notes`).
+
+The record is evidence for the people who certify; it does not change `status`.
+`catalog export --model <dbt model>` writes the certified metrics as dbt
+Semantic Layer YAML for review in a pull request; skipped entries are listed
+with the reason.
+
 ### Fixing many findings at once
 
 Comments, names and hard-coded numbers can be fixed in one approval instead of
