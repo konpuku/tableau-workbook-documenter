@@ -327,6 +327,9 @@ python -m twbdoc catalog apply --draft draft.json       # merge an AI draft into
 python -m twbdoc catalog apply --draft draft.json --source human   # written / certified by people
 python -m twbdoc catalog apply --from-notes book.twbdoc\notes.json # import a notes.json glossary
 python -m twbdoc catalog status                         # entries by status (JSON)
+python -m twbdoc catalog verify gross_margin --tableau-value 0.231 --target-value 0.231 \
+    --condition "Nov 2026, all regions" --target "dbt: gross_margin"   # record a value comparison
+python -m twbdoc catalog export --model orders --time-dimension order_date -o metrics.yml  # to dbt
 ```
 
 **Agent edition**: before writing a new calculated field, the twbdoc-ci skill looks it up
@@ -344,7 +347,19 @@ INCLUDE / EXCLUDE LOD expressions, and formulas that use parameters, user functi
 analytics extensions or RAWSQL, or that reference such formulas) would not give the same
 value in a semantic layer such as a data warehouse, so they are listed separately as
 **not promotable** (`not_promotable`) with the reasons. The same result is in each
-calculated field's `promotion` in the `export` JSON. `catalog apply` never lets an AI draft overwrite a
+calculated field's `promotion` in the `export` JSON.
+
+**Promoting to a semantic layer**: before certifying, compare the catalog metric with its
+replacement (for example a warehouse metric) under the same condition and record it with
+`catalog verify` (exit code 5 when the values differ; the record is kept either way).
+`catalog export` writes the certified metrics as dbt Semantic Layer (MetricFlow) YAML
+(`semantic_models` and `metrics`). Only simple aggregations such as `SUM([Sales])` and
+ratios of aggregations such as `SUM([Profit]) / SUM([Sales])` are translated; other formulas
+are skipped with the reason. Pass a JSON mapping from Tableau field names to columns with
+`--columns`, and `--require-verified` to export only metrics whose values matched. The YAML
+is a starting point to review in a pull request; twbdoc never writes to the warehouse.
+
+`catalog apply` never lets an AI draft overwrite a
 `"human"` entry, set `certified` / `deprecated`, or add an entry whose name (or synonym)
 another entry already has (`--dry-run` to preview).
 

@@ -22,7 +22,12 @@ Git で管理する前提。ワークブックの隣の notes.json (説明文) �
           "status": "certified",
           "source": "human",
           "replaced_by": "",
-          "origins": [{"workbook": "sales.twbx", "field": "[Calculation_100]"}]
+          "origins": [{"workbook": "sales.twbx", "field": "[Calculation_100]"}],
+          "verifications": [                 (数値の突き合わせの記録。catalog verify が足す)
+            {"date": "2026-12-01", "condition": "2026 年 11 月・全地域",
+             "tableau_value": 0.231, "target_value": 0.231, "target": "dbt: gross_margin",
+             "matched": true, "source": "ai", "workbook": "sales.twbx"}
+          ]
         }
       ]
     }
@@ -32,6 +37,8 @@ Git で管理する前提。ワークブックの隣の notes.json (説明文) �
   認定と廃止予定にできるのは人だけ (source=human)。AI の書き込みは下書きと候補に限る。
 - level は計算の分類 (行レベル・集計・LOD 表現・表計算。twbdoc.promotion)。
   `catalog scan` の候補に付く値を写す。
+- verifications は、Tableau の計算と置き換え先 (DWH など) で同じ条件の数値を比べた記録。
+  認定を判断する材料で、記録するだけでは状態は変わらない。
 - formula は計算フィールドの式を表示名で書いたもの。ワークブックの計算式と比べるときは
   `canonical_formula` で空白・大文字小文字・コメント・データソース名の違いを吸収する。
 """
@@ -77,6 +84,40 @@ class Origin:
 
 
 @dataclass(frozen=True)
+class Verification:
+    """数値の突き合わせの記録 (同じ条件で Tableau と置き換え先の値を比べた結果)。"""
+
+    date: str
+    condition: str
+    tableau_value: float
+    target_value: float
+    matched: bool
+    target: str = ""
+    source: str = SOURCE_AI
+    workbook: str = ""
+
+    def to_dict(self) -> dict:
+        data: dict = {
+            "date": self.date,
+            "condition": self.condition,
+            "tableau_value": self.tableau_value,
+            "target_value": self.target_value,
+            "matched": self.matched,
+        }
+        if self.target:
+            data["target"] = self.target
+        data["source"] = self.source
+        if self.workbook:
+            data["workbook"] = self.workbook
+        return data
+
+
+def values_match(tableau_value: float, target_value: float, tolerance: float = 1e-9) -> bool:
+    """相対誤差 tolerance 以内なら一致 (値が 0 に近いときは絶対誤差で比べる)。"""
+    return abs(tableau_value - target_value) <= tolerance * max(1.0, abs(tableau_value), abs(target_value))
+
+
+@dataclass(frozen=True)
 class CatalogEntry:
     id: str
     name: str
@@ -91,6 +132,11 @@ class CatalogEntry:
     source: str = SOURCE_AI
     replaced_by: str = ""
     origins: tuple[Origin, ...] = ()
+    verifications: tuple[Verification, ...] = ()
+
+    @property
+    def last_verification(self) -> Verification | None:
+        return self.verifications[-1] if self.verifications else None
 
     @property
     def formula_hash(self) -> str:
@@ -293,6 +339,26 @@ def parse_catalog(
             for o in origins
         ):
             raise fail(f"{ctx}.origins [{{workbook, field}}]")
+        verifications = item.get("verifications", [])
+        if not isinstance(verifications, list):
+            raise fail(f"{ctx}.verifications [...]")
+        checks: list[Verification] = []
+        for v_index, v in enumerate(verifications):
+            v_ctx = f"{ctx}.verifications[{v_index}]"
+            numbers_ok = isinstance(v, dict) and all(
+                isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool)
+                for k in ("tableau_value", "target_value")
+            )
+            if not numbers_ok or not all(
+                isinstance(v.get(k, ""), str) for k in ("date", "condition", "target", "workbook")
+            ) or not isinstance(v.get("matched"), bool) or v.get("source", SOURCE_AI) not in SOURCES:
+                raise fail(f"{v_ctx} {{date, condition, tableau_value, target_value, matched}}")
+            checks.append(Verification(
+                date=v.get("date", ""), condition=v.get("condition", ""),
+                tableau_value=v["tableau_value"], target_value=v["target_value"],
+                matched=v["matched"], target=v.get("target", ""),
+                source=v.get("source", SOURCE_AI), workbook=v.get("workbook", ""),
+            ))
         entry = CatalogEntry(
             id=entry_id,
             name=name,
@@ -307,6 +373,7 @@ def parse_catalog(
             source=choice("source", SOURCES, SOURCE_AI),
             replaced_by=text("replaced_by"),
             origins=tuple(Origin(o["workbook"], o.get("field", "")) for o in origins),
+            verifications=tuple(checks),
         )
         if strict and entry.source == SOURCE_AI and entry.status in HUMAN_ONLY_STATUSES:
             raise fail(
@@ -347,6 +414,8 @@ def entry_to_dict(entry: CatalogEntry) -> dict:
             {"workbook": o.workbook, "field": o.field} if o.field else {"workbook": o.workbook}
             for o in entry.origins
         ]
+    if entry.verifications:
+        data["verifications"] = [v.to_dict() for v in entry.verifications]
     return data
 
 
@@ -375,7 +444,7 @@ def merge_catalog(
       認定・廃止予定の状態は付けられない (その項目は取り込まない)
     - source=human: 人が書いた・確認した項目。人の項目も含めて上書きする
     - 別の項目と同じ名前 (同義語を含む) の新しい項目は、重複になるため取り込まない
-    - 取り込んだ項目は source の値で保存し、origins は既存のものに足す
+    - 取り込んだ項目は source の値で保存し、origins と verifications は既存のものに足す
 
     戻り値: (結合後の Catalog, {"added", "updated", "skipped_human", "rejected": [{id, reason}]})
     """
@@ -405,7 +474,10 @@ def merge_catalog(
             report["rejected"].append({"id": entry.id, "reason": f"replaced_by:{entry.replaced_by}"})
             continue
         origins = tuple(dict.fromkeys((*(current.origins if current else ()), *entry.origins)))
-        merged = replace(entry, source=source, origins=origins)
+        verifications = tuple(dict.fromkeys(
+            (*(current.verifications if current else ()), *entry.verifications)
+        ))
+        merged = replace(entry, source=source, origins=origins, verifications=verifications)
         if current is None:
             positions[entry.id] = len(entries)
             entries.append(merged)
@@ -441,7 +513,8 @@ def catalog_status(catalog: Catalog) -> dict:
     by_status: dict[str, list[dict]] = {s: [] for s in STATUSES}
     for entry in catalog.entries:
         by_status[entry.status].append(
-            {"id": entry.id, "name": entry.name, "kind": entry.kind, "source": entry.source}
+            {"id": entry.id, "name": entry.name, "kind": entry.kind, "source": entry.source,
+             "verified": entry.last_verification.matched if entry.last_verification else None}
         )
     return {
         "path": str(catalog.path) if catalog.path else None,

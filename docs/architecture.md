@@ -90,6 +90,7 @@ app/
 │   ├── notes.py            # 説明文 (notes.json) の読み書き・結合
 │   ├── catalog.py          # 意味の台帳 (twbdoc-catalog.json) の読み書き・検証・結合・式の正規化
 │   ├── promotion.py        # 計算の分類 (行レベル・集計・LOD・表計算) と昇格できるかの判定
+│   ├── semantic.py         # 認定済み指標をセマンティックレイヤー (dbt) の定義に書き出す
 │   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー
 │   ├── sampler.py          # サンプル値 (hyper / csv / xlsx)
 │   └── i18n.py             # 日英の訳語
@@ -185,7 +186,8 @@ flowchart LR
     agree --> cert[認定する<br>source: human<br>status: certified]
     cert --> use[作るときに使う<br>catalog find<br>Live CI の指摘]
     use --> find
-    cert -. 今後の予定 .-> promote[セマンティックレイヤーへ昇格<br>DWH の定義に書き出し]
+    cert --> verify[数値を突き合わせる<br>catalog verify]
+    verify --> promote[セマンティックレイヤーへ昇格<br>catalog export<br>PR でレビュー]
 ```
 
 - **式の比較**: 表示名で書いた式を正規化 (空白・大文字小文字・コメント・データソース名を無視) し、

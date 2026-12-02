@@ -78,14 +78,23 @@ def test_スキルのスクリプトは_catalog_を渡す(monkeypatch) -> None:
     monkeypatch.setattr(twbdoc.cli, "main", lambda args: calls.append(args) or 0)
     monkeypatch.setenv("TWBDOC_APP", str(SKILL.parents[2]))
     for argv in (["catalog", "find", "利益率"], ["catalog", "find", "x", "--catalog", "c.json"],
-                 ["catalog", "scan", "folder"]):
+                 ["catalog", "scan", "folder"], ["catalog", "verify", "gm"]):
         monkeypatch.setattr(sys, "argv", ["twbdoc_ci.py", *argv])
         assert module.main() == 0
     assert calls == [
         ["catalog", "find", "利益率", "--studio"],
         ["catalog", "find", "x", "--catalog", "c.json"],
         ["catalog", "scan", "folder"],
+        ["catalog", "verify", "gm", "--studio"],
     ]
+
+
+def test_数値の突き合わせは記録だけで認定しない() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    section = text[text.index("### Comparing values"):text.index("### Fixing many findings")]
+    assert r'\scripts\run_ci.cmd" catalog verify <id>' in section
+    assert "Do not\n   write to the warehouse" in section
+    assert "does not change `status`" in section
 
 
 def test_本文に区切り線の_dash_を使わない() -> None:

@@ -90,6 +90,7 @@ app/
 │   ├── notes.py            # descriptions (notes.json): read, write, merge
 │   ├── catalog.py          # catalog (twbdoc-catalog.json): read, validate, merge, normalise formulas
 │   ├── promotion.py        # classify calculations (row, aggregate, LOD, table calc) and whether they can be promoted
+│   ├── semantic.py         # export certified metrics to a semantic layer definition (dbt)
 │   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
 │   └── i18n.py             # Japanese and English wording
@@ -198,7 +199,8 @@ flowchart LR
     agree --> cert[Certify<br>source: human<br>status: certified]
     cert --> use[Use when building<br>catalog find<br>Live CI findings]
     use --> find
-    cert -. planned .-> promote[Promote to a semantic layer<br>export warehouse definitions]
+    cert --> verify[Compare values<br>catalog verify]
+    verify --> promote[Promote to a semantic layer<br>catalog export<br>review in a PR]
 ```
 
 - **Comparing formulas**: formulas with display names are normalised (spacing, case, comments

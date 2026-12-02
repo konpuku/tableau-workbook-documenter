@@ -413,6 +413,9 @@ python -m twbdoc catalog apply --draft draft.json        # 下書きを台帳に
 python -m twbdoc catalog apply --draft draft.json --source human  # 人が書いた・認定する
 python -m twbdoc catalog apply --from-notes book.twbdoc\notes.json  # notes.json の用語集を取り込む
 python -m twbdoc catalog status                          # 状態ごとの件数 (JSON)
+python -m twbdoc catalog verify gross_margin --tableau-value 0.231 --target-value 0.231 \
+    --condition "2026 年 11 月・全地域" --target "dbt: gross_margin"   # 数値の突き合わせを記録
+python -m twbdoc catalog export --model orders --time-dimension order_date -o metrics.yml  # dbt へ書き出し
 ```
 
 **Agent 版**: twbdoc-ci スキルは、新しい計算フィールドを書く前に `catalog find` で台帳を探し、
@@ -428,6 +431,15 @@ Tableau Studio で開いているワークブックの保存先から台帳を�
 ユーザー関数・分析の拡張機能・RAWSQL を使う式、それらを参照する式) は、DWH などの
 セマンティックレイヤーに移しても同じ値にならないため **昇格できない式** (`not_promotable`) として
 理由とともに分けて示します。同じ判定は `export` の各計算フィールドの `promotion` にも載ります。
+
+**セマンティックレイヤーへの昇格**: 認定の前に、台帳の指標と置き換え先 (DWH の指標など) で
+同じ条件の数値を比べ、`catalog verify` で台帳に記録します (一致しなければ終了コード 5。記録は残ります)。
+`catalog export` は認定済みの指標を dbt Semantic Layer (MetricFlow) の YAML
+(`semantic_models` と `metrics`) に書き出します。変換するのは `SUM([売上])` のような単純な集計と、
+`SUM([利益]) / SUM([売上])` のような集計同士の割り算 (ratio) だけで、それ以外の式は理由を示して
+書き出しません。`--columns` で Tableau のフィールド名と列名の対応表 (JSON) を渡し、
+`--require-verified` で数値が一致した指標だけに絞れます。書き出した YAML は PR でレビューする雛形で、
+twbdoc は DWH に書き込みません。
 `catalog apply` は `"human"` の項目を AI の下書きで上書きせず、AI の下書きの `certified` / `deprecated`、
 既存の項目と同じ名前 (同義語を含む) の新しい項目は取り込みません (`--dry-run` で保存せずに確認)。
 
