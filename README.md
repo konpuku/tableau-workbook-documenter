@@ -423,6 +423,11 @@ Tableau Studio で開いているワークブックの保存先から台帳を�
 `catalog scan` は台帳のルールに加えて、ワークブックをまたいで「同じ式で名前が違う」
 (`catalog-same-formula`) と「同じ名前で式が違う」(`catalog-same-name`) を探し、
 2 冊以上で使われていて台帳にまだ無い式を **台帳の候補** として一覧にします。
+候補には計算の分類 (`level`: 行レベル `row`・集計 `aggregate`・LOD 表現 `lod`・表計算 `table_calc`)
+を付け、ビューの文脈で値が変わる式 (表計算、INCLUDE / EXCLUDE の LOD 表現、パラメーター・
+ユーザー関数・分析の拡張機能・RAWSQL を使う式、それらを参照する式) は、DWH などの
+セマンティックレイヤーに移しても同じ値にならないため **昇格できない式** (`not_promotable`) として
+理由とともに分けて示します。同じ判定は `export` の各計算フィールドの `promotion` にも載ります。
 `catalog apply` は `"human"` の項目を AI の下書きで上書きせず、AI の下書きの `certified` / `deprecated`、
 既存の項目と同じ名前 (同義語を含む) の新しい項目は取り込みません (`--dry-run` で保存せずに確認)。
 

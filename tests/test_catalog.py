@@ -30,6 +30,7 @@ from twbdoc.ci.catalog_rules import (
     search_catalog,
 )
 from twbdoc.ci.config import CheckConfig
+from twbdoc.ci.report import scan_to_markdown, scan_to_text
 from twbdoc.ci.rules import RULE_IDS, run_checks
 from twbdoc.cli import main
 from twbdoc.commands import EXIT_CHECK_FAILED, EXIT_INPUT_ERROR, EXIT_OK
@@ -88,7 +89,7 @@ class TestNormalize:
 
 class TestFile:
     def test_保存して読み直せる_ハッシュは保存時に付く(self, tmp_path: Path) -> None:
-        entry = _entry("gross_margin", "利益率", PROFIT_RATIO, synonyms=("粗利率",),
+        entry = _entry("gross_margin", "利益率", PROFIT_RATIO, synonyms=("粗利率",), level="aggregate",
                        origins=(Origin("a.twbx", "[Calculation_1]"),))
         path = tmp_path / CATALOG_FILE_NAME
         save_catalog(path, Catalog((entry,)))
@@ -97,6 +98,7 @@ class TestFile:
         saved = data["entries"][0]
         assert saved["formula_hash"] == formula_fingerprint(PROFIT_RATIO)
         assert "grain" not in saved and "owner" not in saved  # 空の項目は書かない
+        assert saved["level"] == "aggregate"
         loaded = load_catalog(path)
         assert loaded.entries == (entry,) and loaded.path == path
 
@@ -110,6 +112,7 @@ class TestFile:
             [{"id": "a"}],
             [{"id": "a", "name": "A", "replaced_by": "zzz"}],
             [{"id": "a", "name": "A", "synonyms": "B"}],
+            [{"id": "a", "name": "A", "level": "view"}],
         ],
     )
     def test_形が正しくなければエラー(self, entries) -> None:
@@ -286,6 +289,25 @@ class TestScan:
         assert [(f["rule"], f["workbooks"]) for f in report["findings"]] == [
             ("catalog-not-using-certified", ["b"])
         ]
+
+    def test_候補に分類を付け_昇格できない式は分ける(self) -> None:
+        moving = "WINDOW_AVG(SUM([売上]), -2, 0)"
+        report = self._report(
+            a=[_calc("利益率", PROFIT_RATIO), _calc("移動平均", moving)],
+            b=[_calc("粗利率", PROFIT_RATIO), _calc("3か月平均", moving)],
+        )
+        [candidate] = report["candidates"]
+        assert (candidate["level"], candidate["promotable"]) == ("aggregate", True)
+        [blocked] = report["not_promotable"]
+        assert blocked["names"] == ["3か月平均", "移動平均"]
+        assert blocked["level"] == "table_calc"
+        assert [b["code"] for b in blocked["blockers"]] == ["table_calc"]
+        text = scan_to_text(report, EN)
+        assert "利益率 / 粗利率 [Aggregate]" in text
+        assert "Not promotable (depends on the view context): 1" in text
+        markdown = scan_to_markdown(report, EN)
+        assert "### Not promotable" in markdown
+        assert "| Table calculation | Table calculations depend on the view layout" in markdown
 
     def test_設定の除外が効く(self) -> None:
         config = CheckConfig(severities={"catalog-same-formula": "off"})

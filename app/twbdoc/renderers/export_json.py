@@ -21,6 +21,7 @@ from ..model import (
     Workbook,
     WorksheetFilter,
 )
+from ..promotion import Classification, classify_workbook
 from .markdown import build_caption_map
 
 SCHEMA_VERSION = 1
@@ -39,6 +40,7 @@ def build_export(
 ) -> dict:
     """Workbook を export 用の dict に変換する (json.dumps でそのまま出せる)。"""
     index = _Index(workbook)
+    classes = classify_workbook(workbook)
     caption_map = build_caption_map(workbook)
     return {
         "schema_version": SCHEMA_VERSION,
@@ -61,7 +63,8 @@ def build_export(
             _datasource(ds, index, caption_map, t) for ds in workbook.datasources
         ],
         "calculated_fields": [
-            _calculated_field(calc, index) for calc in workbook.calculated_fields
+            _calculated_field(calc, index, classes[calc.name], t)
+            for calc in workbook.calculated_fields
         ],
         "parameters": [
             {
@@ -238,7 +241,9 @@ def _datasource(
     }
 
 
-def _calculated_field(calc: CalculatedField, index: _Index) -> dict:
+def _calculated_field(
+    calc: CalculatedField, index: _Index, classification: Classification, t: Translator
+) -> dict:
     used_in = index.worksheets_using(calc.name)
     referenced_by = index.referenced_by(calc.name)
     return {
@@ -258,6 +263,7 @@ def _calculated_field(calc: CalculatedField, index: _Index) -> dict:
         "referenced_by": referenced_by,
         "used_in_worksheets": used_in,
         "unused": not used_in and not referenced_by,
+        "promotion": classification.to_dict(t),
     }
 
 

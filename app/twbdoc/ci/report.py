@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Iterable
 
 from ..i18n import JA, Translator
+from ..promotion import level_label
 from .rules import (
     SEVERITY_ERROR,
     SEVERITY_INFO,
@@ -131,7 +132,17 @@ def scan_to_text(report: dict, t: Translator = JA) -> str:
                        f"{len(report['candidates'])}"))
         for c in report["candidates"]:
             lines.append(
-                f"  - {' / '.join(c['names'])}: {c['formula']}  ({', '.join(c['workbooks'])})"
+                f"  - {' / '.join(c['names'])} [{level_label(c['level'], t)}]: "
+                f"{c['formula']}  ({', '.join(c['workbooks'])})"
+            )
+    blocked = report.get("not_promotable") or []
+    if blocked:
+        lines.append(t(f"昇格できない式 (ビューの文脈に依存): {len(blocked)} 件",
+                       f"Not promotable (depends on the view context): {len(blocked)}"))
+        for c in blocked:
+            lines.append(
+                f"  - {' / '.join(c['names'])} [{level_label(c['level'], t)}]: "
+                + "; ".join(b["message"] for b in c["blockers"])
             )
     return "\n".join(lines)
 
@@ -164,13 +175,27 @@ def scan_to_markdown(report: dict, t: Translator = JA) -> str:
         lines += [
             f"### {t('台帳の候補', 'Catalog candidates')}",
             "",
-            t("| 名前 | 式 | ワークブック |", "| Names | Formula | Workbooks |"),
-            "|---|---|---|",
+            t("| 名前 | 分類 | 式 | ワークブック |", "| Names | Level | Formula | Workbooks |"),
+            "|---|---|---|---|",
         ]
         for c in report["candidates"]:
-            cells = [" / ".join(c["names"]), f"`{c['formula']}`", ", ".join(c["workbooks"])]
+            cells = [" / ".join(c["names"]), level_label(c["level"], t),
+                     f"`{c['formula']}`", ", ".join(c["workbooks"])]
             lines.append("| " + " | ".join(_escape(x) for x in cells) + " |")
-    return "\n".join(lines) + "\n"
+        lines.append("")
+    blocked = report.get("not_promotable") or []
+    if blocked:
+        lines += [
+            f"### {t('昇格できない式', 'Not promotable')}",
+            "",
+            t("| 名前 | 分類 | 理由 | ワークブック |", "| Names | Level | Reasons | Workbooks |"),
+            "|---|---|---|---|",
+        ]
+        for c in blocked:
+            cells = [" / ".join(c["names"]), level_label(c["level"], t),
+                     "; ".join(b["message"] for b in c["blockers"]), ", ".join(c["workbooks"])]
+            lines.append("| " + " | ".join(_escape(x) for x in cells) + " |")
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def _escape(cell: str) -> str:

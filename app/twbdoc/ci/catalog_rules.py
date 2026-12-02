@@ -30,6 +30,7 @@ from ..catalog import (
 )
 from ..i18n import JA, Translator
 from ..model import Workbook
+from ..promotion import LEVEL_ROW, LEVELS, Classification, Reason, classify_workbook
 from .rules import (
     EDIT_CALC_TOOLS,
     RENAME_FIELD_TOOLS,
@@ -276,6 +277,7 @@ class CalcOccurrence:
     formula: str  # 表示名で書いた式
     fingerprint: str  # ほかの計算への参照を展開したハッシュ (まとめる単位)
     plain: str  # 展開しないハッシュ
+    classification: Classification = Classification(LEVEL_ROW)
 
     @property
     def prints(self) -> frozenset[str]:
@@ -285,11 +287,13 @@ class CalcOccurrence:
 def occurrences(label: str, workbook: Workbook) -> list[CalcOccurrence]:
     """照合の対象にする計算フィールド (フィールドを参照しない定数の式は除く)。"""
     definitions = _definitions(workbook)
+    classes = classify_workbook(workbook)
     return [
         CalcOccurrence(
             label, c.name, c.display_name, c.formula,
             formula_fingerprint(c.formula, definitions, c.display_name),
             formula_fingerprint(c.formula),
+            classes[c.name],
         )
         for c in workbook.calculated_fields
         if c.formula.strip() and not is_trivial_formula(c.formula)
@@ -373,8 +377,24 @@ def cross_workbook_findings(
     return findings
 
 
-def candidates(items: list[CalcOccurrence], catalog: Catalog | None) -> list[dict]:
-    """2 冊以上のワークブックで使われていて、台帳にまだ無い式 (台帳の候補)。"""
+def _promotion(group: list[CalcOccurrence], t: Translator) -> dict:
+    """同じ式のまとまりの分類。ワークブックごとに違えば重いほう・理由はすべて。"""
+    level = max((o.classification.level for o in group), key=LEVELS.index)
+    blockers: list[Reason] = []
+    notes: list[Reason] = []
+    for o in group:
+        blockers += [r for r in o.classification.blockers if r not in blockers]
+        notes += [r for r in o.classification.notes if r not in notes]
+    return Classification(level, tuple(blockers), tuple(notes)).to_dict(t)
+
+
+def candidates(
+    items: list[CalcOccurrence], catalog: Catalog | None, t: Translator = JA
+) -> list[dict]:
+    """2 冊以上のワークブックで使われていて、台帳にまだ無い式 (台帳の候補)。
+
+    各候補に分類 (level) と昇格できるか (promotable)・できない理由 (blockers) を付ける。
+    """
     index = _CatalogIndex(catalog or Catalog())
     groups: dict[str, list[CalcOccurrence]] = {}
     for item in items:
@@ -394,6 +414,7 @@ def candidates(items: list[CalcOccurrence], catalog: Catalog | None) -> list[dic
                     {"workbook": o.workbook, "field": o.name, "display_name": o.display_name}
                     for o in group
                 ],
+                **_promotion(group, t),
             }
         )
     result.sort(key=lambda c: (-len(c["workbooks"]), c["names"][0]))
@@ -428,6 +449,7 @@ def scan_report(
             result.append((applied, labels))
     result.sort(key=lambda p: (SEVERITY_ORDER.get(p[0].severity, 9), p[0].rule, p[0].target, p[1]))
     findings = [f for f, _ in result]
+    found = candidates(items, catalog, t)
     report = {
         "schema_version": SCAN_SCHEMA_VERSION,
         "catalog": str(catalog.path) if catalog is not None and catalog.path else None,
@@ -438,6 +460,7 @@ def scan_report(
         "errors": list(errors or []),
         "summary": count_by_severity(findings),
         "findings": [{**f.to_dict(), "workbooks": w} for f, w in result],
-        "candidates": candidates(items, catalog),
+        "candidates": [c for c in found if c["promotable"]],
+        "not_promotable": [c for c in found if not c["promotable"]],
     }
     return report, findings

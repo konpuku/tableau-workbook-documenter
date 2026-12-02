@@ -338,7 +338,13 @@ look for the catalog from the folder of the workbook open in Tableau Studio.
 Besides the catalog rules, `catalog scan` finds the same formula under different names
 (`catalog-same-formula`) and the same name with different formulas (`catalog-same-name`)
 across workbooks, and lists formulas used in two or more workbooks that are not in the
-catalog yet as **catalog candidates**. `catalog apply` never lets an AI draft overwrite a
+catalog yet as **catalog candidates**. Each candidate has a `level` (`row`, `aggregate`,
+`lod` or `table_calc`). Formulas whose value depends on the view (table calculations,
+INCLUDE / EXCLUDE LOD expressions, and formulas that use parameters, user functions,
+analytics extensions or RAWSQL, or that reference such formulas) would not give the same
+value in a semantic layer such as a data warehouse, so they are listed separately as
+**not promotable** (`not_promotable`) with the reasons. The same result is in each
+calculated field's `promotion` in the `export` JSON. `catalog apply` never lets an AI draft overwrite a
 `"human"` entry, set `certified` / `deprecated`, or add an entry whose name (or synonym)
 another entry already has (`--dry-run` to preview).
 

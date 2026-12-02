@@ -89,6 +89,7 @@ app/
 │   ├── ci/                 # CI: rules, config, diff, review, fix plan, catalog rules
 │   ├── notes.py            # descriptions (notes.json): read, write, merge
 │   ├── catalog.py          # catalog (twbdoc-catalog.json): read, validate, merge, normalise formulas
+│   ├── promotion.py        # classify calculations (row, aggregate, LOD, table calc) and whether they can be promoted
 │   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
 │   └── i18n.py             # Japanese and English wording
@@ -209,6 +210,10 @@ flowchart LR
   Comparisons across workbooks run in `catalog scan`.
 - **Status flow**: draft → candidate → certified → deprecated. Only people can certify or
   deprecate; a catalog with an AI-sourced (`source: "ai"`) certified entry is rejected on load.
+- **Promotable or not**: calculations are classified as row level, aggregate, LOD expression or
+  table calculation (following references and taking the heavier one). Formulas whose value
+  depends on the view (table calculations, INCLUDE / EXCLUDE, parameters, user functions…) are
+  left out of the candidates with the reasons (`promotion.py`).
 
 ## 7. Editions and distribution
 
@@ -243,4 +248,6 @@ Add tests in `tests/` whenever behaviour changes. CI runs on ubuntu / windows ×
 - Formula comparison is deterministic (normalised text and hashes). Deciding whether two
   differently written formulas mean the same is left to the agent.
 - Some Tableau calculations depend on the view (table calculations, LOD expressions, filter
-  order), so not all of them can move to a warehouse (#47 will classify them).
+  order), so not all of them can move to a warehouse. `promotion.py` decides from the formula
+  text and its references; conditions that do not appear in the formula (such as filter
+  order) cannot be detected, so values still need to be compared.
