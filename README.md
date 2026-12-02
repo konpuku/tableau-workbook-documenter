@@ -357,6 +357,64 @@ python -m twbdoc notes apply book.twbx --draft draft.json --source human  # 自�
 `notes apply` は計算式のハッシュを付け、`"human"` の項目を守って結合します
 (`--dry-run` で保存せずに結果だけ確認)。twbdoc 本体は生成 AI を使いません。
 
+### 意味の台帳 (twbdoc-catalog.json) とワークブック横断の照合
+
+複数のワークブックで同じ指標を作っていると、「同じ式なのに名前が違う」「同じ名前なのに式が違う」
+といった意味のずれが起きます。プロジェクトのフォルダに **意味の台帳** `twbdoc-catalog.json` を置くと、
+合意した指標・ディメンション・用語の定義を 1 か所にまとめ、ワークブックと照らし合わせられます。
+
+```json
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "profit_ratio",
+      "name": "利益率",
+      "kind": "metric",
+      "definition": "売上に対する利益の割合",
+      "formula": "SUM([利益]) / SUM([売上])",
+      "synonyms": ["粗利率"],
+      "owner": "営業企画",
+      "status": "certified",
+      "source": "human"
+    }
+  ]
+}
+```
+
+- `kind` は `metric` (指標) / `dimension` (ディメンション) / `term` (用語)。
+- `status` は `draft` (下書き) / `candidate` (候補) / `certified` (認定) / `deprecated` (廃止予定)。
+  廃止予定には後継の `replaced_by` (id) を書けます。
+- `source` は `"ai"` か `"human"`。**認定と廃止予定にできるのは人だけ** です
+  (`source: "ai"` のまま `certified` にするとエラー)。
+- `formula` は表示名で書いた式です。空白・大文字小文字・コメント・データソース名の違いは無視して比べ、
+  ほかの計算への参照は中身の式に展開して比べます (参照先の名前を変えても一致します)。
+
+`check`・`review`・`fix-plan`・Live CI は、ワークブック (Studio で未保存ならカレントフォルダ) から
+親フォルダへ遡って台帳を探し (`--catalog` で指定も可)、見つかれば次のルールを加えます。
+Live CI は台帳を書き換えると検査し直します。
+
+| ルール | 内容 |
+|---|---|
+| `catalog-not-using-certified` | 認定済みの指標と同じ式なのに、名前が違う |
+| `catalog-definition-conflict` | 台帳の項目と同じ名前なのに、式が違う (認定済みなら警告、それ以外は情報) |
+| `catalog-deprecated` | 台帳で廃止予定の指標を使っている |
+
+```bash
+python -m twbdoc catalog scan <フォルダ>                 # フォルダ配下のワークブックを横断して照合
+python -m twbdoc catalog scan <フォルダ> --format json --fail-on warning
+python -m twbdoc catalog apply --draft draft.json        # 下書きを台帳に結合 (AI の下書き)
+python -m twbdoc catalog apply --draft draft.json --source human  # 人が書いた・認定する
+python -m twbdoc catalog apply --from-notes book.twbdoc\notes.json  # notes.json の用語集を取り込む
+python -m twbdoc catalog status                          # 状態ごとの件数 (JSON)
+```
+
+`catalog scan` は台帳のルールに加えて、ワークブックをまたいで「同じ式で名前が違う」
+(`catalog-same-formula`) と「同じ名前で式が違う」(`catalog-same-name`) を探し、
+2 冊以上で使われていて台帳にまだ無い式を **台帳の候補** として一覧にします。
+`catalog apply` は `"human"` の項目を AI の下書きで上書きせず、AI の下書きの `certified` / `deprecated`、
+既存の項目と同じ名前 (同義語を含む) の新しい項目は取り込みません (`--dry-run` で保存せずに確認)。
+
 ## 出力される設計書の内容
 
 | 章 | 内容 |

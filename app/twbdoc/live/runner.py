@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Union
 
+from ..catalog import find_catalog, load_catalog
 from ..ci.config import CheckConfig
 from ..ci.diff import (
     diff_findings,
@@ -86,8 +87,11 @@ class LiveRunner:
         config: CheckConfig | None = None,
         t: Translator = JA,
         interval: float = 2.0,
+        catalog_path: Path | None = None,
     ) -> None:
         self.source = source
+        # 台帳 (twbdoc-catalog.json)。指定が無ければワークブックのフォルダから遡って探す
+        self.catalog_path = catalog_path
         self.out_dir = out_dir
         self.config = config or CheckConfig()
         self.t = t
@@ -102,6 +106,9 @@ class LiveRunner:
         # notes.json だけが変わったときも設計書を作り直すため、最後の取得結果と更新時刻を持つ
         self._last_snap: Snapshot | None = None
         self._notes_mtime: float | None = None
+        # 台帳だけが変わったときも検査し直すため、読んだ台帳と更新時刻を持つ
+        self._catalog_key: tuple[Path, float] | None = None
+        self._catalog = None
 
     # --- ループ ---------------------------------------------------------------
 
@@ -128,7 +135,9 @@ class LiveRunner:
             snap = self.source.poll()
         except (StudioError, TwbDocError, OSError) as error:
             return self._publish(status=self.source.status(), error=str(error))
-        if snap is None and self._last_snap is not None and self._notes_changed(self._last_snap):
+        if snap is None and self._last_snap is not None and (
+            self._notes_changed(self._last_snap) or self._catalog_changed(self._last_snap)
+        ):
             snap = self._last_snap
         if snap is None:
             status = self.source.status()
@@ -169,13 +178,35 @@ class LiveRunner:
         except InvalidFileError:
             return None  # 壊れた notes.json があっても監視は止めない
 
+    def _catalog_key_of(self, snap: Snapshot) -> tuple[Path, float] | None:
+        path = self.catalog_path or find_catalog(
+            Path(snap.location) if snap.location else Path.cwd()
+        )
+        try:
+            return (path, path.stat().st_mtime) if path is not None else None
+        except OSError:
+            return None
+
+    def _catalog_changed(self, snap: Snapshot) -> bool:
+        return self._catalog_key_of(snap) != self._catalog_key
+
+    def _load_catalog(self, snap: Snapshot):
+        key = self._catalog_key_of(snap)
+        if key != self._catalog_key:
+            self._catalog_key = key
+            try:
+                self._catalog = load_catalog(key[0], self.t) if key is not None else None
+            except InvalidFileError:
+                self._catalog = None  # 壊れた台帳があっても監視は止めない
+        return self._catalog
+
     def process(self, snap: Snapshot) -> None:
         t = self.t
         source_file = f"{snap.title}.twb"
         root = parse_workbook_xml_bytes(snap.xml, source_file, t)
         workbook = parse_workbook(root, source_file=source_file)
         extra = studio_invalid_fields(snap.diagnostics, snap.sheet_names, t)
-        findings = run_checks(workbook, t, extra, self.config)
+        findings = run_checks(workbook, t, extra, self.config, self._load_catalog(snap))
         current = snapshot(workbook)
         sheet_renames = renames_from_ids(self._prev_sheet_ids, snap.sheet_ids)
         changes = diff_snapshots(

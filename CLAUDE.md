@@ -50,6 +50,8 @@ app/twbdoc/
 ├── i18n.py           # 日英の訳語を一元管理
 ├── sampler.py        # サンプル値取得 (hyper/csv/xlsx)
 ├── health.py         # 健康診断 (保守リスクの機械チェック)
+├── notes.py          # 説明文 (<名前>.twbdoc/notes.json)
+├── catalog.py        # 意味の台帳 (twbdoc-catalog.json) の読み書き・結合
 ├── parsers/          # XML → モデル (章ごとに分割)
 └── renderers/        # モデル → Markdown / HTML (章ごとに分割)
 ```

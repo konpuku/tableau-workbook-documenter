@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import asdict, dataclass
-from typing import Callable, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable
 
 from .. import health
 from ..health import HealthFinding
@@ -23,6 +23,9 @@ from ..model import CalculatedField, Workbook
 from .naming_rules import naming_conventions, naming_whitespace
 from .number_rules import magic_numbers
 from .style_rules import inconsistent_font_families, inconsistent_font_sizes
+
+if TYPE_CHECKING:
+    from ..catalog import Catalog
 
 SEVERITY_ERROR = "error"
 SEVERITY_WARNING = "warning"
@@ -482,6 +485,10 @@ RULE_IDS = (
     "naming-kind-mismatch",
     "naming-whitespace",
     "magic-number",
+    # 意味の台帳 (twbdoc-catalog.json) があるとき (ci/catalog_rules.py)
+    "catalog-not-using-certified",
+    "catalog-definition-conflict",
+    "catalog-deprecated",
 )
 
 
@@ -490,11 +497,17 @@ def run_checks(
     t: Translator = JA,
     extra: Iterable[Finding] = (),
     config: "CheckConfig | None" = None,
+    catalog: "Catalog | None" = None,
 ) -> tuple[Finding, ...]:
-    """全ルールを実行し、重要度 → ルール → 対象の順に並べて返す。"""
-    from .config import CheckConfig  # 循環 import 回避
+    """全ルールを実行し、重要度 → ルール → 対象の順に並べて返す。
+
+    catalog (意味の台帳。省略時は config.catalog) があれば、台帳と照らし合わせるルールも実行する。
+    """
+    from .catalog_rules import catalog_findings  # 循環 import 回避
+    from .config import CheckConfig
 
     config = config or CheckConfig()
+    catalog = catalog if catalog is not None else config.catalog
     findings = [*extra, *_from_health(workbook, t)]
     for rule in _EXTRA_RULES:
         findings.extend(rule(workbook, t))
@@ -503,6 +516,8 @@ def run_checks(
     findings.extend(naming_conventions(workbook, t, config.naming))
     findings.extend(naming_whitespace(workbook, t))
     findings.extend(magic_numbers(workbook, t, config.magic_numbers))
+    if catalog is not None:
+        findings.extend(catalog_findings(workbook, catalog, t))
     applied = config.apply(findings)
     applied.sort(
         key=lambda f: (SEVERITY_ORDER.get(f.severity, 9), f.rule, f.target)

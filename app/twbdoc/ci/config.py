@@ -25,7 +25,7 @@ import json
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable
 
 from ..errors import InvalidFileError
 from ..i18n import JA, Translator
@@ -33,6 +33,9 @@ from .rules import SEVERITY_ORDER, Finding
 from .naming_rules import KIND_LABELS, PRESETS, NamingConfig, NamingRule
 from .number_rules import MagicNumberConfig
 from .style_rules import FORMAT_PREFIX, ROLE_LABELS, StyleConfig
+
+if TYPE_CHECKING:
+    from ..catalog import Catalog
 
 CONFIG_FILE_NAME = ".twbdoc.json"
 OFF = "off"
@@ -48,6 +51,8 @@ class CheckConfig:
     style: StyleConfig = field(default_factory=StyleConfig)
     naming: NamingConfig = field(default_factory=NamingConfig)
     magic_numbers: MagicNumberConfig = field(default_factory=MagicNumberConfig)
+    # 意味の台帳 (twbdoc-catalog.json)。設定ファイルではなく、コマンドが見つけて付ける
+    catalog: "Catalog | None" = None
 
     def apply(self, findings: Iterable[Finding]) -> list[Finding]:
         result: list[Finding] = []

@@ -270,6 +270,65 @@ CI history (`<name>.twbdoc\history.jsonl`). `fix-plan` groups uncommented formul
 and hard-coded numbers (per value) with the internal names, data sources and formulas
 needed to fix them. Both report facts only; the wording and fixes come from the skills.
 
+### Catalog of shared definitions (twbdoc-catalog.json)
+
+When several workbooks build the same metric, they drift apart: the same formula gets
+different names, or the same name gets different formulas. Put a **catalog**,
+`twbdoc-catalog.json`, in the project folder to keep the agreed metrics, dimensions and
+terms in one place and compare the workbooks with it.
+
+```json
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "profit_ratio",
+      "name": "Profit Ratio",
+      "kind": "metric",
+      "definition": "Profit as a share of sales",
+      "formula": "SUM([Profit]) / SUM([Sales])",
+      "synonyms": ["Margin"],
+      "owner": "Sales planning",
+      "status": "certified",
+      "source": "human"
+    }
+  ]
+}
+```
+
+`kind` is `metric`, `dimension` or `term`. `status` is `draft`, `candidate`, `certified`
+or `deprecated` (with `replaced_by` naming the successor's id). `source` is `"ai"` or
+`"human"`, and **only people can certify or deprecate** (an entry with `source: "ai"` and
+`certified` is an error). `formula` uses display names; spacing, case, comments and data
+source names are ignored, and references to other calculations are expanded, so renaming
+a referenced field does not break the match.
+
+`check`, `review`, `fix-plan` and Live CI look for the catalog from the workbook's folder
+(the current folder for an unsaved Studio workbook) up to the root, or use `--catalog`,
+and then add these rules. Live CI checks again when the catalog changes.
+
+| Rule | Finds |
+|---|---|
+| `catalog-not-using-certified` | The same formula as a certified metric under another name |
+| `catalog-definition-conflict` | The name of a catalog entry with a different formula (warning when certified, info otherwise) |
+| `catalog-deprecated` | A metric the catalog marks as deprecated |
+
+```bash
+python -m twbdoc catalog scan <folder>                  # compare the workbooks under a folder
+python -m twbdoc catalog scan <folder> --format json --fail-on warning
+python -m twbdoc catalog apply --draft draft.json       # merge an AI draft into the catalog
+python -m twbdoc catalog apply --draft draft.json --source human   # written / certified by people
+python -m twbdoc catalog apply --from-notes book.twbdoc\notes.json # import a notes.json glossary
+python -m twbdoc catalog status                         # entries by status (JSON)
+```
+
+Besides the catalog rules, `catalog scan` finds the same formula under different names
+(`catalog-same-formula`) and the same name with different formulas (`catalog-same-name`)
+across workbooks, and lists formulas used in two or more workbooks that are not in the
+catalog yet as **catalog candidates**. `catalog apply` never lets an AI draft overwrite a
+`"human"` entry, set `certified` / `deprecated`, or add an entry whose name (or synonym)
+another entry already has (`--dry-run` to preview).
+
 ## What the documentation contains
 
 | Chapter | Contents |

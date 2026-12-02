@@ -101,5 +101,77 @@ def to_text(report: dict, t: Translator = JA) -> str:
     return "\n".join(lines)
 
 
+def _summary_line(summary: dict, t: Translator) -> str:
+    return t(
+        f"エラー {summary[SEVERITY_ERROR]} / 警告 {summary[SEVERITY_WARNING]} "
+        f"/ 情報 {summary[SEVERITY_INFO]}",
+        f"{summary[SEVERITY_ERROR]} errors / {summary[SEVERITY_WARNING]} "
+        f"warnings / {summary[SEVERITY_INFO]} info",
+    )
+
+
+def scan_to_text(report: dict, t: Translator = JA) -> str:
+    """`catalog scan` の結果 (ci/catalog_rules.scan_report) をテキストにする。"""
+    catalog = report["catalog"] or t("なし", "none")
+    lines = [
+        t(f"台帳の照合: ワークブック {len(report['workbooks'])} 冊 (台帳: {catalog})",
+          f"Catalog scan: {len(report['workbooks'])} workbooks (catalog: {catalog})")
+    ]
+    for error in report["errors"]:
+        lines.append(f"  ✖ {error['workbook']}: {error['error']}")
+    for f in report["findings"]:
+        lines.append(
+            f"  {_ICONS.get(f['severity'], '')} [{f['rule']}] {f['target']}: {f['message']}"
+            f"  ({', '.join(f['workbooks'])})"
+        )
+    lines.append("  → " + _summary_line(report["summary"], t))
+    if report["candidates"]:
+        lines.append(t(f"台帳の候補 (2 冊以上で使われている式): {len(report['candidates'])} 件",
+                       f"Catalog candidates (formulas used in 2+ workbooks): "
+                       f"{len(report['candidates'])}"))
+        for c in report["candidates"]:
+            lines.append(
+                f"  - {' / '.join(c['names'])}: {c['formula']}  ({', '.join(c['workbooks'])})"
+            )
+    return "\n".join(lines)
+
+
+def scan_to_markdown(report: dict, t: Translator = JA) -> str:
+    catalog = report["catalog"] or t("なし", "none")
+    lines = [
+        f"## {t('台帳の照合', 'Catalog scan')}",
+        "",
+        t(f"ワークブック {len(report['workbooks'])} 冊、台帳: {catalog}",
+          f"{len(report['workbooks'])} workbooks, catalog: {catalog}"),
+        "",
+        _summary_line(report["summary"], t),
+        "",
+    ]
+    if report["findings"]:
+        lines += [
+            t("| 重要度 | ルール | 対象 | 内容 | ワークブック |",
+              "| Severity | Rule | Target | Message | Workbooks |"),
+            "|---|---|---|---|---|",
+        ]
+        for f in report["findings"]:
+            cells = [
+                f"{_ICONS.get(f['severity'], '')} {severity_label(f['severity'], t)}",
+                f"`{f['rule']}`", f["target"], f["message"], ", ".join(f["workbooks"]),
+            ]
+            lines.append("| " + " | ".join(_escape(c) for c in cells) + " |")
+        lines.append("")
+    if report["candidates"]:
+        lines += [
+            f"### {t('台帳の候補', 'Catalog candidates')}",
+            "",
+            t("| 名前 | 式 | ワークブック |", "| Names | Formula | Workbooks |"),
+            "|---|---|---|",
+        ]
+        for c in report["candidates"]:
+            cells = [" / ".join(c["names"]), f"`{c['formula']}`", ", ".join(c["workbooks"])]
+            lines.append("| " + " | ".join(_escape(x) for x in cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
 def _escape(cell: str) -> str:
     return str(cell).replace("|", "\\|").replace("\n", " ")

@@ -8,8 +8,14 @@
     python -m twbdoc notes apply --draft d.json --studio  # 説明の下書きを結合して保存
     python -m twbdoc review --studio                    # 保存済みとの差分・指摘の新規/解消/残り
     python -m twbdoc fix-plan --studio                  # まとめて直せる指摘を直す単位ごとに
+    python -m twbdoc catalog scan <フォルダ>            # ワークブック横断の意味のずれ・台帳の候補
+    python -m twbdoc catalog apply --draft d.json       # 台帳 (twbdoc-catalog.json) に下書きを結合
+    python -m twbdoc catalog status                     # 台帳の状態ごとの件数
     python -m twbdoc watch                              # Tableau Studio を監視
     python -m twbdoc watch book.twbx                    # 保存済みファイルを監視
+
+台帳 (twbdoc-catalog.json) は --catalog で指定するか、ワークブック (Studio で未保存なら
+カレントフォルダ) から親フォルダへ遡って探す。見つかれば check などの検査に台帳のルールが加わる。
 
 既存の `python -m twbdoc <files>` (設計書生成) はそのまま動く。
 """
@@ -37,7 +43,9 @@ EXIT_INPUT_ERROR = 2
 EXIT_CHECK_FAILED = 5
 EXIT_STUDIO_UNAVAILABLE = 6
 
-SUBCOMMANDS = ("check", "export", "notes", "review", "fix-plan", "watch", "studio-status")
+SUBCOMMANDS = (
+    "check", "export", "notes", "review", "fix-plan", "catalog", "watch", "studio-status",
+)
 
 
 def run_subcommand(argv: list[str]) -> int:
@@ -52,6 +60,8 @@ def run_subcommand(argv: list[str]) -> int:
         return review_main(rest)
     if command == "fix-plan":
         return fix_plan_main(rest)
+    if command == "catalog":
+        return catalog_main(rest)
     if command == "studio-status":
         return studio_status_main(rest)
     return watch_main(rest)
@@ -125,9 +135,31 @@ def _check_parser() -> argparse.ArgumentParser:
         "(default: the config's fail_on, else error)",
     )
     parser.add_argument("--config", type=Path, default=None, help="path to .twbdoc.json")
+    parser.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
     parser.add_argument("--output", "-o", type=Path, default=None, help="also write the report to this file")
     parser.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
     return parser
+
+
+_CATALOG_HELP = (
+    "path to twbdoc-catalog.json (default: searched from the workbook's folder, "
+    "or the current folder, up to the root)"
+)
+
+
+def _attach_catalog(config, explicit: Path | None, start: Path | None, t: Translator):
+    """台帳を読み、検査の設定に付ける。見つからなければ設定はそのまま。
+
+    台帳の形が不正なら InvalidFileError。
+    """
+    from dataclasses import replace
+
+    from .catalog import find_catalog, load_catalog
+
+    path = explicit or find_catalog(start or Path.cwd())
+    if path is None:
+        return config
+    return replace(config, catalog=load_catalog(path, t))
 
 
 def check_main(argv: list[str]) -> int:
@@ -141,8 +173,9 @@ def check_main(argv: list[str]) -> int:
     all_findings: list = []
     exit_code = EXIT_OK
     try:
-        config_path = args.config or find_config(Path(args.files[0]) if args.files else Path.cwd())
-        config = load_config(config_path, t)
+        start = Path(args.files[0]) if args.files else Path.cwd()
+        config = load_config(args.config or find_config(start), t)
+        config = _attach_catalog(config, args.catalog, start, t)
     except InvalidFileError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
         return EXIT_INPUT_ERROR
@@ -411,6 +444,7 @@ def _target_parser(prog: str, description: str) -> argparse.ArgumentParser:
     parser.add_argument("--studio", action="store_true", help="use the workbook open in Tableau Studio")
     parser.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
     parser.add_argument("--config", type=Path, default=None, help="path to .twbdoc.json")
+    parser.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
     parser.add_argument("--output", "-o", type=Path, default=None, help="write to this file instead of stdout")
     parser.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
     return parser
@@ -445,6 +479,7 @@ def _load_checked(args, t: Translator):
         extra = ()
     try:
         config = load_config(args.config or find_config(location or Path.cwd()), t)
+        config = _attach_catalog(config, args.catalog, location, t)
     except InvalidFileError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
         return EXIT_INPUT_ERROR, None, (), None, None
@@ -525,6 +560,183 @@ def fix_plan_main(argv: list[str]) -> int:
     return _print_json(data, args.output, t)
 
 
+# --- catalog ---------------------------------------------------------------
+
+
+def _catalog_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="twbdoc catalog",
+        description="Work with the catalog of metrics, dimensions and terms "
+        "(twbdoc-catalog.json) shared by the workbooks in a project. 'scan' "
+        "compares workbooks with each other and with the catalog; 'apply' merges "
+        "a draft (entries written by people are kept, and only people can certify "
+        "or deprecate); 'status' counts the entries by status.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    scan = sub.add_parser("scan")
+    scan.add_argument("paths", nargs="+", help="workbooks (.twbx / .twb) or folders to search")
+    scan.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
+    scan.add_argument("--config", type=Path, default=None, help="path to .twbdoc.json")
+    scan.add_argument("--format", choices=("text", "json", "md"), default="text")
+    scan.add_argument("--fail-on", choices=FAIL_ON_CHOICES, default=None,
+                      help="exit with 5 when a finding at this severity or above exists")
+    scan.add_argument("--output", "-o", type=Path, default=None, help="also write the report to this file")
+    scan.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    apply = sub.add_parser("apply")
+    drafts = apply.add_mutually_exclusive_group(required=True)
+    drafts.add_argument("--draft", type=Path, help="draft entries (same shape as the catalog)")
+    drafts.add_argument("--from-notes", type=Path,
+                        help="import the glossary of a notes.json as terms")
+    apply.add_argument("--catalog", type=Path, default=None,
+                       help="the catalog to update (default: the one found from the current "
+                       "folder, else ./twbdoc-catalog.json)")
+    apply.add_argument("--source", choices=("ai", "human"), default="ai",
+                       help="who wrote the draft (default ai: entries written by people are "
+                       "kept and certified / deprecated cannot be set; human: overwrite)")
+    apply.add_argument("--dry-run", action="store_true", help="report what would change without saving")
+    apply.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    status = sub.add_parser("status")
+    status.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
+    status.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
+    return parser
+
+
+def catalog_main(argv: list[str]) -> int:
+    args = _catalog_parser().parse_args(argv)
+    t = get_translator(args.lang)
+    try:
+        if args.action == "scan":
+            return _catalog_scan(args, t)
+        if args.action == "apply":
+            return _catalog_apply(args, t)
+        return _catalog_status(args, t)
+    except InvalidFileError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    except OSError as error:
+        print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+
+
+def _collect_workbooks(paths: list[str]) -> list[tuple[str, Path]]:
+    """ファイルはそのまま、フォルダは配下の .twb / .twbx を探す。ラベルはフォルダからの相対パス。"""
+    found: list[tuple[str, Path]] = []
+    for name in paths:
+        path = Path(name)
+        if path.is_dir():
+            files = sorted(
+                p for p in path.rglob("*")
+                if p.is_file() and p.suffix.lower() in (".twb", ".twbx")
+            )
+            found.extend((p.relative_to(path).as_posix(), p) for p in files)
+        else:
+            found.append((path.name, path))
+    return found
+
+
+def _catalog_scan(args, t: Translator) -> int:
+    from .catalog import find_catalog, load_catalog
+    from .ci.catalog_rules import scan_report
+    from .ci.report import scan_to_markdown, scan_to_text
+
+    start = Path(args.paths[0])
+    config = load_config(args.config or find_config(start), t)
+    catalog_path = args.catalog or find_catalog(start)
+    catalog = load_catalog(catalog_path, t) if catalog_path else None
+    workbooks: list = []
+    errors: list[dict] = []
+    exit_code = EXIT_OK
+    files = _collect_workbooks(args.paths)
+    if not files:
+        print(t("[エラー] ワークブック (.twbx / .twb) が見つかりません。",
+                "[Error] No workbooks (.twbx / .twb) were found."), file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    for label, path in files:
+        try:
+            workbooks.append((label, parse_workbook(load_workbook_xml(path, t), source_file=path.name)))
+        except InvalidFileError as error:
+            errors.append({"workbook": label, "error": str(error)})
+            exit_code = max(exit_code, EXIT_INPUT_ERROR)
+        except Exception as error:  # noqa: BLE001
+            errors.append({"workbook": label, "error": str(error)})
+            exit_code = max(exit_code, EXIT_PARSE_ERROR)
+    report, findings = scan_report(workbooks, catalog, t, config, errors)
+    if args.format == "json":
+        output = json.dumps(report, ensure_ascii=False, indent=2)
+    elif args.format == "md":
+        output = scan_to_markdown(report, t)
+    else:
+        output = scan_to_text(report, t)
+    print(output)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(output + "\n", encoding="utf-8")
+    if exit_code == EXIT_OK and should_fail(findings, args.fail_on or config.fail_on):
+        return EXIT_CHECK_FAILED
+    return exit_code
+
+
+def _catalog_apply(args, t: Translator) -> int:
+    from .catalog import (
+        CATALOG_FILE_NAME,
+        Catalog,
+        draft_from_notes,
+        find_catalog,
+        load_catalog,
+        merge_catalog,
+        parse_catalog,
+        save_catalog,
+    )
+    from .notes import load_notes
+
+    path = args.catalog or find_catalog(Path.cwd()) or Path.cwd() / CATALOG_FILE_NAME
+    existing = load_catalog(path, t) if path.is_file() else None
+    if args.draft is not None:
+        try:
+            data = json.loads(args.draft.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as error:
+            raise InvalidFileError(f"{args.draft}: {error}") from error
+        drafts = [(args.source, parse_catalog(data, t, str(args.draft), strict=False))]
+    else:
+        notes = load_notes(args.from_notes, t)
+        if notes is None:
+            raise InvalidFileError(
+                t(f"説明ファイルが見つかりません: {args.from_notes}",
+                  f"The notes file was not found: {args.from_notes}")
+            )
+        # 用語ごとの出典 (ai / human) を保つ。--source human なら人の確認済みとして扱う
+        by_source = draft_from_notes(notes)
+        if args.source == "human":
+            merged_draft = tuple(e for c in by_source.values() for e in c.entries)
+            drafts = [("human", Catalog(merged_draft))]
+        else:
+            drafts = list(by_source.items())
+    merged = existing
+    report: dict[str, list] = {"added": [], "updated": [], "skipped_human": [], "rejected": []}
+    for source, draft in drafts:
+        merged, part = merge_catalog(merged, draft, source=source)
+        for key, values in part.items():
+            report[key].extend(values)
+    merged = merged or Catalog()
+    if not args.dry_run:
+        save_catalog(path, merged)
+    result = {"catalog": str(path), "saved": not args.dry_run, **report}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return EXIT_OK
+
+
+def _catalog_status(args, t: Translator) -> int:
+    from .catalog import catalog_status, find_catalog, load_catalog
+
+    path = args.catalog or find_catalog(Path.cwd())
+    if path is None or not path.is_file():
+        print(t("[エラー] 台帳 (twbdoc-catalog.json) が見つかりません。",
+                "[Error] The catalog (twbdoc-catalog.json) was not found."), file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    print(json.dumps(catalog_status(load_catalog(path, t)), ensure_ascii=False, indent=2))
+    return EXIT_OK
+
+
 # --- watch -----------------------------------------------------------------
 
 
@@ -546,6 +758,9 @@ def _watch_parser() -> argparse.ArgumentParser:
     parser.add_argument("--doc-interval", type=float, default=5.0,
                         help="max seconds between full workbook XML reads")
     parser.add_argument("--config", type=Path, default=None)
+    parser.add_argument("--catalog", type=Path, default=None,
+                        help="path to twbdoc-catalog.json (default: searched from the "
+                        "workbook's folder up to the root; re-read when it changes)")
     parser.add_argument("--open", action="store_true", help="open the dashboard in the browser")
     parser.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
     return parser
@@ -568,7 +783,7 @@ def watch_main(argv: list[str]) -> int:
     else:
         source = StudioSource(workbook=args.workbook, doc_interval=args.doc_interval)
     out_dir = None if args.no_output else (args.out or default_out_dir)
-    runner = LiveRunner(source, out_dir, config, t, interval=args.interval)
+    runner = LiveRunner(source, out_dir, config, t, interval=args.interval, catalog_path=args.catalog)
     try:
         server = LiveServer(runner, port=args.port)
     except OSError as error:
