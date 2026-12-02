@@ -1,0 +1,227 @@
+# twbdoc のアーキテクチャ
+
+twbdoc (tableau-workbook-documenter) は、Tableau のワークブック (`.twbx` / `.twb`) を解析して
+設計書を作り、保守リスクを CI として検査し、人と AI エージェント (Tableau Agent) が一緒に
+ダッシュボードを作るときの「事実」を提供するツールです。この文書は、全体の構成と
+データの流れ、設計上の約束ごとをまとめたものです。利用方法は [README](../README.md) を参照してください。
+(English: [architecture.en.md](architecture.en.md))
+
+## 1. 設計原則
+
+| 原則 | 内容 | 理由 |
+|---|---|---|
+| 標準ライブラリのみ | `app/twbdoc/` は Python 標準ライブラリだけで動く | 社内の Windows PC にインストールなしで配れる (同梱 Python) |
+| 生成 AI を使わない | twbdoc 本体は決定的に動く。文章や修正案は書かない | 結果を再現でき、オフラインでも動き、CI に使える |
+| 事実と判断を分ける | twbdoc は事実 (JSON) を出す。説明・提案は Tableau Agent が、認定は人が行う | 役割ごとに責任をはっきりさせる |
+| AI の書き込みは提案 | AI が書いたものには出典 (`source: "ai"`) を付け、人が書いたものを上書きしない | 人の判断を守り、AI の出力を後から見分けられるようにする |
+| ファイルが正本 | 設定・説明文・台帳は JSON ファイルで、Git で管理できる | 差分・レビュー・履歴をそのまま使える |
+| 用語は Tableau 公式ヘルプ表記 | 日英の文言は Tableau のヘルプに合わせる | 利用者が画面と同じ言葉で読める |
+
+## 2. 全体像
+
+```mermaid
+flowchart LR
+    subgraph inputs[入力]
+        file[保存済みの<br>.twbx / .twb]
+        studio[Tableau Studio<br>External Client API<br>未保存の編集を含む]
+    end
+
+    subgraph core[twbdoc 本体 app/twbdoc 標準ライブラリのみ]
+        loader[loader<br>XML 読み込み]
+        parsers[parsers<br>XML → モデル]
+        model[(model<br>イミュータブル dataclass)]
+        renderers[renderers<br>Markdown / HTML / export JSON]
+        ci[ci<br>ルール・差分・レビュー・計画]
+        catalog[catalog<br>意味の台帳]
+        notes[notes<br>説明文]
+        live[live<br>監視・ローカル Web サーバー]
+    end
+
+    subgraph files[ファイル Git で管理]
+        cfg[.twbdoc.json<br>CI の設定]
+        notesf[名前.twbdoc/notes.json<br>説明文]
+        cat[twbdoc-catalog.json<br>意味の台帳]
+        out[名前.twbdoc/<br>spec・findings・history]
+    end
+
+    subgraph users[使う人・道具]
+        cli[CLI / bat]
+        browser[ブラウザ<br>ライブ画面]
+        panel[Studio のパネル<br>ワークスペース拡張機能]
+        agent[Tableau Agent<br>スキル]
+        human[人<br>レビュー・認定]
+    end
+
+    file --> loader
+    studio --> live --> loader
+    loader --> parsers --> model
+    model --> renderers
+    model --> ci
+    catalog --> ci
+    notes --> renderers
+    cfg --> ci
+    notesf --> notes
+    cat --> catalog
+    ci --> out
+    renderers --> out
+    live --> browser
+    live --> panel
+    cli --> core
+    agent -- run_ci.cmd --> cli
+    agent -- 下書き apply --> notesf
+    agent -- 候補の下書き apply --> cat
+    human -- 認定・手直し --> cat
+    human -- 手直し --> notesf
+```
+
+## 3. モジュール構成
+
+```text
+app/
+├── twbdoc/                 # 本体 (単体版・Agent 版で共通。版で分岐させない)
+│   ├── cli.py              # 設計書生成のコマンドライン、サブコマンドの振り分け
+│   ├── commands.py         # check / export / notes / review / fix-plan / catalog / watch / studio-status
+│   ├── loader.py           # twbx (zip) / twb → XML。DOCTYPE・ENTITY を拒否する
+│   ├── model.py            # 中間モデル (frozen dataclass)
+│   ├── parsers/            # XML → モデル (データソース・計算フィールド・シート・ダッシュボード…)
+│   ├── renderers/          # モデル → Markdown / HTML / export JSON (章ごと)
+│   ├── health.py           # 健康診断 (設計書の章。CI ルールの土台)
+│   ├── ci/                 # CI: ルール・設定・差分・レビュー・まとめて直す計画・台帳のルール
+│   ├── notes.py            # 説明文 (notes.json) の読み書き・結合
+│   ├── catalog.py          # 意味の台帳 (twbdoc-catalog.json) の読み書き・検証・結合・式の正規化
+│   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー
+│   ├── sampler.py          # サンプル値 (hyper / csv / xlsx)
+│   └── i18n.py             # 日英の訳語
+├── skills/                 # Tableau Agent スキル (Agent 版のみ)
+│   ├── twbdoc-ci/          # 検査・修正・質問への回答・台帳の参照 (scripts/run_ci.cmd が入口)
+│   ├── twbdoc-explain/     # 説明文 (notes.json) の下書き
+│   └── twbdoc-review/      # 公開前レビュー
+├── studio_extension/       # Studio のパネル (ワークスペース拡張機能、Agent 版のみ)
+└── *.ps1                   # 起動・配布・インストール (UTF-8 BOM 付き)
+```
+
+パーサーとレンダラーは **中間モデル** だけでつながっています。新しい要素を足すときは
+「parsers に解析、model に型、renderers に出力」の順に足し、CI ルールはモデルだけを入力にします。
+
+## 4. 主な流れ
+
+### 4.1 設計書を作る (generate_doc.bat / `python -m twbdoc book.twbx`)
+
+1. `loader` が twbx を展開し、XML を安全に読む。
+2. `parsers` が XML から `Workbook` (モデル) を組み立てる。計算式の内部名 (`[Calculation_123]`) は表示名に置き換えた式も持つ。
+3. `renderers` が章ごとに Markdown を書き、HTML に変換する。`notes.json` があれば説明文を差し込み、AI が書いた説明には印を付ける。
+
+### 4.2 CI チェック (`check`)
+
+- ルールは `Workbook` を受け取って `Finding` (id・rule・severity・target・message・fix_hint・fix_tools) を返す純関数です。
+- `id` はルールと対象から作る **安定 ID** なので、編集しても同じ問題なら同じ ID になります。新規 / 解消の判定と、`.twbdoc.json` での除外に使います。
+- `.twbdoc.json` は親フォルダへ遡って探し、ルールごとの重要度の上書き・除外・命名規則・許可する数値を読みます。
+- 意味の台帳 (`twbdoc-catalog.json`) が見つかれば、台帳と照らし合わせるルールが加わります (6 章)。
+- 終了コード: `--fail-on` 以上の検出があれば 5。GitHub Actions など本来の CI にもそのまま使えます。
+
+### 4.3 Live CI (`watch` / live_ci.bat)
+
+```mermaid
+sequenceDiagram
+    participant S as Tableau Studio
+    participant R as LiveRunner
+    participant W as ブラウザ / Studio のパネル
+    loop 2 秒ごと
+        R->>S: GET /v0/workbook (軽い: 未保存フラグ・シート構成)
+        alt 構成が変わった / 5 秒経過
+            R->>S: GET /v0/workbook/document (XML)
+            R->>R: 解析 → CI → 前回との差分 → 設計書
+            R-->>W: SSE (/events) で更新を通知
+        end
+    end
+    W->>R: GET /api/state, /spec.html
+```
+
+- Studio の発見: `%LOCALAPPDATA%\Tableau\Tableau\ExternalApi\<pid>.json` (localhost 以外の URL は無視)。トークンは表示しない。
+- 取得は 2 段階です。軽い `/v0/workbook` は毎回、重い XML は構成が変わったときと一定間隔ごとに取ります (計算式の編集はシート一覧に出ないため)。
+- 解析できない途中状態でも、前回の結果を残します。
+- `notes.json` と台帳は更新時刻を見ていて、変わればワークブックが同じでも作り直します。
+- サーバーは `127.0.0.1` だけで待ち受け、読み取り専用です。保存済みのワークブックなら `<名前>.twbdoc/` に `spec.md`・`spec.html`・`findings.json`・`history.jsonl` を書きます。
+- Studio がなければ、保存済みファイルの更新時刻を監視する方式に切り替えます。
+
+### 4.4 Tableau Agent スキル (Agent 版)
+
+```mermaid
+flowchart LR
+    user[利用者] -- 依頼 --> agent[Tableau Agent]
+    agent -- run_ci.cmd check / export / fix-plan / catalog find --> twbdoc[twbdoc CLI]
+    twbdoc -- 事実 JSON --> agent
+    agent -- 説明・修正案 --> user
+    user -- 承認 --> agent
+    agent -- Tableau MCP ツール<br>apply-datasource など --> studio[Tableau Studio]
+    studio -- 変更 --> live[Live CI] -- 指摘の解消 --> user
+```
+
+- スキルは `scripts/run_ci.cmd` (インストール時に生成) を通して twbdoc を呼びます。PC に `python` が無くても、インストール時に見つけた Python (同梱 Python) で動きます。
+- twbdoc は事実を JSON で返すだけで、文章と修正案はスキル (Tableau Agent の AI) が書きます。
+- ワークブックの変更は、必ず利用者の承認の後に Tableau MCP ツールで行います。既存の計算フィールドの変更は `get-datasource-xml` → 編集 → `validate-calculated-field` → `apply-datasource` です (`author-calc` は新規作成専用)。
+
+## 5. ファイルと書き手
+
+| ファイル | 場所 | 書く人 | twbdoc の扱い |
+|---|---|---|---|
+| `.twbdoc.json` | ワークブックのフォルダか上のフォルダ | 人 | CI の設定として読む |
+| `<名前>.twbdoc/notes.json` | ワークブックの隣 | AI (下書き) / 人 | `notes apply` で結合。人の項目は AI が上書きしない。式のハッシュで古さを判定 |
+| `twbdoc-catalog.json` | プロジェクトのフォルダ | AI (下書き・候補) / 人 (認定・廃止) | `catalog apply` で結合。認定・廃止予定は人だけ |
+| `<名前>.twbdoc/spec.*`, `findings.json`, `history.jsonl` | ワークブックの隣 | twbdoc | Live CI の出力。`review` が履歴を読む |
+
+出典 (`source`) は `"ai"` か `"human"` です。人がファイルを手で直したら `"human"` にします。
+
+## 6. 意味の台帳と育てるループ
+
+複数のワークブックに同じ指標が別々に作られると、名前や式がずれていきます。
+台帳は、合意した定義を 1 か所にまとめ、ワークブックと照らし合わせるためのものです。
+
+```mermaid
+flowchart LR
+    find[見つける<br>catalog scan<br>同じ式で名前が違う など] --> cand[候補にする<br>AI が下書き<br>catalog apply]
+    cand --> agree[合意する<br>人がレビュー]
+    agree --> cert[認定する<br>source: human<br>status: certified]
+    cert --> use[作るときに使う<br>catalog find<br>Live CI の指摘]
+    use --> find
+    cert -. 今後の予定 .-> promote[セマンティックレイヤーへ昇格<br>DWH の定義に書き出し]
+```
+
+- **式の比較**: 表示名で書いた式を正規化 (空白・大文字小文字・コメント・データソース名を無視) し、
+  ほかの計算への参照を展開したハッシュと展開しないハッシュの **どちらかが一致すれば同じ** とみなします。
+  参照先の名前を変えただけのワークブックでも誤検出しません。
+- **ルール**: 認定済みと同じ式で名前が違う / 台帳と同じ名前で式が違う / 廃止予定を使っている /
+  下書き・候補と同じ式 (情報)。複数のワークブックをまたいだ照合は `catalog scan` で行います。
+- **状態の遷移**: 下書き → 候補 → 認定 → 廃止予定。認定と廃止予定は人だけが付けられ、
+  AI (`source: "ai"`) のまま認定にした台帳は読み込み時にエラーにします。
+
+## 7. 2 つの版と配布
+
+| | 単体版 (Standalone) | Agent 版 (Agent) |
+|---|---|---|
+| 生成 AI | 使わない | Tableau Agent の AI を使う (twbdoc 本体は使わない) |
+| 含むもの | 本体・generate_doc.bat・live_ci.bat | 単体版 + スキル・install_skill.bat・Studio のパネル |
+| 作り方 | `build_distribution.ps1` | `build_distribution.ps1 -Edition Agent` |
+
+- 共通部分 (`app/twbdoc/`) は版で分岐させません。Agent 版だけのファイルは `build_distribution.ps1` の
+  `$AgentOnlyPaths` に並べ、単体版の zip から取り除きます (`release.yml` でも確認)。
+- `install_skill.bat` はスキルを `My Tableau Repository\Tableau Agent\skills` に、
+  パネルを `My Tableau Repository\Packages` に入れます。
+
+## 8. 拡張のしかた
+
+| 足したいもの | 手順 |
+|---|---|
+| CI ルール | `ci/` にモデルを入力とする関数を足し、`run_checks` から呼ぶ。`RULE_IDS` に ID を足し、twbdoc-ci スキルの修正方法の表に行を足す (テストが確認する) |
+| 設計書の章 | `parsers/` に解析、`model.py` に型、`renderers/` に出力。文言は `i18n` に |
+| スキルから使うコマンド | `commands.py` にサブコマンドを足し、`skills/twbdoc-ci/scripts/twbdoc_ci.py` の振り分けを足す |
+| 台帳の項目 | `catalog.py` の `CatalogEntry`・`parse_catalog`・`entry_to_dict` を同時に変え、`SCHEMA_VERSION` を検討する |
+
+挙動を変えたら `tests/` にテストを足します。CI は ubuntu / windows × Python 3.10 / 3.12 で動きます。
+
+## 9. 制約と既知の限界
+
+- External Client API にはイベント通知が無いため、Live CI はポーリングです。
+- External Client API と Tableau MCP には計算フィールドの削除が無いため、削除は利用者の手作業です。
+- 式の比較は文字列の正規化とハッシュによる決定的な照合です。意味の近さ (別の書き方で同じ計算) の判断は Agent に任せます。
+- Tableau の計算には表示の文脈 (表計算・LOD 表現・フィルターの順序) に依存するものがあり、すべてを DWH に持っていけるわけではありません (#47 で判定する予定)。

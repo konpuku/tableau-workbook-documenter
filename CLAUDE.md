@@ -57,7 +57,8 @@ app/twbdoc/
 ```
 
 新しい章や要素を足すときは、原則 **parsers に解析を、renderers に出力を** 追加し、
-両者を model 経由でつなぐ。
+両者を model 経由でつなぐ。全体像・データの流れ・拡張のしかたは `docs/architecture.md` (英語は
+`docs/architecture.en.md`) にまとめている。構成を変えたらこれも更新する。
 
 ## 守るべき規約
 
