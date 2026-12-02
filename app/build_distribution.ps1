@@ -46,7 +46,8 @@ function T {
 $AgentOnlyPaths = @(
     'install_skill.bat',
     'app\install_skill.ps1',
-    'app\skills'
+    'app\skills',
+    'app\studio_extension'
 )
 $editionSlug = $Edition.ToLowerInvariant()
 

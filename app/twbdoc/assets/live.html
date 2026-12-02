@@ -59,7 +59,35 @@ code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
 .banner { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: none; }
 iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0; background: #fff; }
 .table-wrap { overflow-x: auto; }
-@media (max-width: 640px) { .cards { grid-template-columns: 1fr; } th.hide-sm, td.hide-sm { display: none; } }
+.copy { font: inherit; font-size: 12px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--accent); cursor: pointer; white-space: nowrap; }
+.copy.done { color: var(--ok); border-color: var(--ok); }
+td .copy { margin-top: 4px; }
+.flist { list-style: none; margin: 0; padding: 0; }
+.fcard { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.fcard:last-child { border-bottom: none; }
+.fcard .top { display: flex; gap: 6px; align-items: center; }
+.fcard .tgt { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.fcard .top .copy { margin-left: auto; }
+.fcard .msg { margin-top: 2px; overflow-wrap: anywhere; }
+.fcard details { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.fcard summary { cursor: pointer; }
+.speclink { display: none; padding: 16px; line-height: 2; }
+.speclink a { color: var(--accent); }
+/* 狭い表示 (Tableau Studio の拡張機能パネル、幅 600px 未満のブラウザ) */
+html.narrow header { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
+html.narrow header h1 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+html.narrow #source, html.narrow #hint { display: none; }
+html.narrow #updated { margin-left: 0; font-size: 11px; white-space: nowrap; }
+html.narrow main { padding: 8px 10px; }
+html.narrow .cards { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+html.narrow .card { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px; border-radius: 14px; }
+html.narrow .card .n { font-size: 14px; }
+html.narrow .tabs { position: sticky; top: var(--header-h, 40px); z-index: 1; background: var(--bg);
+  margin: 0 -10px 8px; padding: 0 10px; }
+html.narrow .tabs button { padding: 6px 8px; }
+html.narrow .speclink { display: block; }
+html.narrow #spec { display: none; }
 </style>
 </head>
 <body>
@@ -85,7 +113,13 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
   </div>
   <section id="tab-findings" class="panel table-wrap"></section>
   <section id="tab-history" class="panel" hidden></section>
-  <section id="tab-spec" class="panel" hidden><iframe id="spec" title="spec"></iframe></section>
+  <section id="tab-spec" class="panel" hidden>
+    <div class="speclink">
+      <a id="spec-open" href="/spec.html" target="_blank" rel="noopener" data-i18n="openSpec"></a><br>
+      <button class="copy" id="spec-copy" type="button" data-i18n="copyUrl"></button>
+    </div>
+    <iframe id="spec" title="spec"></iframe>
+  </section>
 </main>
 <script>
 (function () {
@@ -96,6 +130,9 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
       severity: "重要度", rule: "ルール", target: "対象", message: "内容", none: "検出はありません 🎉",
       waiting: "ワークブックを待っています…", isnew: "新規", initial: "監視開始", resolvedL: "解消: ",
       newL: "新規の検出: ", noevents: "まだ変更はありません", studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
+      hintL: "修正のヒント", copy: "依頼文をコピー", copied: "コピーしました", copyManual: "次の文をコピーしてください:",
+      openSpec: "設計書をブラウザで開く", copyUrl: "設計書の URL をコピー",
+      prompt: "twbdoc-ci スキルで、次の指摘を直してください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
       kinds: { added: "追加", removed: "削除", changed: "変更" },
       cats: { calc: "計算フィールド", parameter: "パラメーター", worksheet: "ワークシート", dashboard: "ダッシュボード", datasource: "データソース", action: "アクション" } },
     en: { error: "Errors", warning: "Warnings", info: "Info", findings: "Findings", history: "Changes", spec: "Documentation",
@@ -103,6 +140,9 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
       severity: "Severity", rule: "Rule", target: "Target", message: "Message", none: "No findings 🎉",
       waiting: "Waiting for the workbook…", isnew: "New", initial: "Started watching", resolvedL: "Resolved: ",
       newL: "New findings: ", noevents: "No changes yet", studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
+      hintL: "How to fix", copy: "Copy request", copied: "Copied", copyManual: "Copy this text:",
+      openSpec: "Open the documentation in the browser", copyUrl: "Copy the documentation URL",
+      prompt: "Use the twbdoc-ci skill to fix this finding.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
       kinds: { added: "Added", removed: "Removed", changed: "Changed" },
       cats: { calc: "Calculated field", parameter: "Parameter", worksheet: "Worksheet", dashboard: "Dashboard", datasource: "Data source", action: "Action" } }
   };
@@ -124,26 +164,78 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
     document.querySelectorAll("[data-i18n]").forEach(function (n) { n.textContent = L[n.getAttribute("data-i18n")]; });
   }
 
+  // 指摘を Tableau Agent に頼むための依頼文をクリップボードへ
+  function copyText(text, btn, label) {
+    function ok() {
+      btn.textContent = L.copied; btn.classList.add("done");
+      setTimeout(function () { btn.textContent = label; btn.classList.remove("done"); }, 1500);
+    }
+    function fallback() {
+      var area = document.createElement("textarea");
+      area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.appendChild(area); area.select();
+      var done = false;
+      try { done = document.execCommand("copy"); } catch (e) { done = false; }
+      document.body.removeChild(area);
+      if (done) ok(); else window.prompt(L.copyManual, text);
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, fallback);
+    else fallback();
+  }
+  function requestText(f) {
+    return L.prompt.replace("{target}", f.target).replace("{message}", f.message)
+      .replace("{rule}", f.rule).replace("{id}", f.id);
+  }
+  function copyButton(f) {
+    var btn = el("button", { class: "copy", type: "button", text: L.copy, title: requestText(f) });
+    btn.addEventListener("click", function () { copyText(requestText(f), btn, L.copy); });
+    return btn;
+  }
+
+  function isNarrow() { return document.documentElement.classList.contains("narrow"); }
+
+  // 狭い表示: 表の代わりにカード (1 行目に重要度と対象、2 行目に内容、ヒントは折りたたみ)
+  function renderFindingCards(host, rows) {
+    var list = el("ul", { class: "flist" });
+    rows.forEach(function (f) {
+      var top = el("div", { class: "top" }, [
+        el("span", { class: "sev " + f.severity, text: L[f.severity] || f.severity }),
+        el("span", { class: "tgt", text: f.target }),
+        f.is_new ? el("span", { class: "badge new", text: L.isnew }) : null,
+        copyButton(f)
+      ]);
+      var card = el("li", { class: "fcard" }, [top, el("div", { class: "msg", text: f.message })]);
+      if (f.fix_hint) {
+        card.appendChild(el("details", {}, [el("summary", { text: L.hintL }), el("div", { text: f.fix_hint }),
+          el("div", {}, [el("code", { text: f.rule })])]));
+      }
+      list.appendChild(card);
+    });
+    host.appendChild(list);
+  }
+
   function renderFindings() {
     var host = document.getElementById("tab-findings");
     clear(host);
     var rows = state.findings.filter(function (f) { return !filter || f.severity === filter; });
     if (!state.workbook) { host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
     if (!rows.length) { host.appendChild(el("div", { class: "empty", text: L.none })); return; }
+    if (isNarrow()) { renderFindingCards(host, rows); return; }
     var tbody = el("tbody");
     rows.forEach(function (f) {
       var msg = el("td", {}, [el("div", { text: f.message })]);
       if (f.fix_hint) msg.appendChild(el("div", { class: "hint", text: "→ " + f.fix_hint }));
+      msg.appendChild(copyButton(f));
       var target = el("td", {}, [f.target]);
       if (f.is_new) { target.appendChild(document.createTextNode(" ")); target.appendChild(el("span", { class: "badge new", text: L.isnew })); }
       tbody.appendChild(el("tr", {}, [
         el("td", {}, [el("span", { class: "sev " + f.severity, text: L[f.severity] || f.severity })]),
-        el("td", { class: "hide-sm" }, [el("code", { text: f.rule })]),
+        el("td", {}, [el("code", { text: f.rule })]),
         target, msg
       ]));
     });
     host.appendChild(el("table", {}, [
-      el("thead", {}, [el("tr", {}, [el("th", { text: L.severity }), el("th", { class: "hide-sm", text: L.rule }), el("th", { text: L.target }), el("th", { text: L.message })])]),
+      el("thead", {}, [el("tr", {}, [el("th", { text: L.severity }), el("th", { text: L.rule }), el("th", { text: L.target }), el("th", { text: L.message })])]),
       tbody
     ]));
   }
@@ -194,7 +286,21 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
     document.getElementById("spec").src = "/spec.html?v=" + state.version;
   }
 
-  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); }
+  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); setHeaderHeight(); }
+
+  // 幅 600px 未満 (Studio のパネルなど) は狭い表示に切り替える
+  var narrowQuery = window.matchMedia ? window.matchMedia("(max-width: 599px)") : null;
+  function setHeaderHeight() {
+    var header = document.querySelector("header");
+    document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+  }
+  function applyNarrow() {
+    var narrow = !!(narrowQuery && narrowQuery.matches);
+    if (narrow === isNarrow()) return;
+    document.documentElement.classList.toggle("narrow", narrow);
+    setHeaderHeight();
+    if (state) renderFindings();
+  }
 
   function load() {
     fetch("/api/state", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
@@ -220,6 +326,15 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
     });
   });
 
+  document.getElementById("spec-copy").addEventListener("click", function () {
+    copyText(location.origin + "/spec.html", this, L.copyUrl);
+  });
+  if (narrowQuery) {
+    if (narrowQuery.addEventListener) narrowQuery.addEventListener("change", applyNarrow);
+    else if (narrowQuery.addListener) narrowQuery.addListener(applyNarrow);
+  }
+  window.addEventListener("resize", setHeaderHeight);
+  applyNarrow();
   applyLang("ja");
   load();
   if (window.EventSource) {

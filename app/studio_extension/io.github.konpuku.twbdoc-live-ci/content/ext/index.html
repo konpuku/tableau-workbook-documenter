@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>twbdoc Live CI</title>
+<!--
+  Tableau Studio のワークスペース拡張機能 (サイドパネル)。
+  twbdoc のライブ画面 (python -m twbdoc watch / live_ci.bat) を iframe で表示するだけで、
+  ワークブックには触れない。サーバーが止まっている間は起動方法を案内し、起動すると自動で表示する。
+-->
+<style>
+  html, body { margin: 0; height: 100%; font: 13px/1.6 "Segoe UI", "Yu Gothic UI", "Meiryo UI", sans-serif; }
+  iframe { border: 0; width: 100%; height: 100%; display: none; }
+  #wait { padding: 16px; color: #444; }
+  code { background: #f2f2f2; padding: 1px 4px; border-radius: 3px; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #14171c; } #wait { color: #c9d1d9; } code { background: #2c323c; }
+  }
+</style>
+</head>
+<body>
+<div id="wait"></div>
+<iframe id="frame" title="twbdoc Live CI" allow="clipboard-write"></iframe>
+<script>
+(function () {
+  "use strict";
+  var SERVER = "http://127.0.0.1:8765/";
+  var ja = /^ja/i.test(navigator.language || "");
+  document.getElementById("wait").innerHTML = ja
+    ? "<b>twbdoc Live CI</b><br>ライブ画面のサーバー (<code>" + SERVER + "</code>) を待っています…<br>" +
+      "twbdoc のフォルダの <code>live_ci.bat</code> をダブルクリックしてください。起動すると自動で表示されます。"
+    : "<b>twbdoc Live CI</b><br>Waiting for the Live CI server (<code>" + SERVER + "</code>)…<br>" +
+      "Double-click <code>live_ci.bat</code> in the twbdoc folder. The dashboard appears as soon as it starts.";
+  var frame = document.getElementById("frame");
+  var wait = document.getElementById("wait");
+  function probe() {
+    // no-cors: サーバーが動いていれば成功、止まっていれば失敗 (応答の中身は読まない)
+    fetch(SERVER + "api/state", { mode: "no-cors", cache: "no-store" })
+      .then(function () {
+        if (frame.style.display !== "block") {
+          frame.src = SERVER; frame.style.display = "block"; wait.style.display = "none";
+        }
+      })
+      .catch(function () {
+        frame.style.display = "none"; frame.removeAttribute("src"); wait.style.display = "block";
+      });
+  }
+  probe();
+  setInterval(probe, 3000);
+})();
+</script>
+</body>
+</html>

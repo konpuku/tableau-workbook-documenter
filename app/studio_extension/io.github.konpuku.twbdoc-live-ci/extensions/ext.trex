@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest manifest-version="0.1" xmlns="http://www.tableau.com/xml/extension_manifest">
+  <workspace-extension id="io.github.konpuku.twbdoc-live-ci" extension-version="1.0.0">
+    <default-locale>en_US</default-locale>
+    <name resource-id="name"/>
+    <description>Shows the twbdoc Live CI dashboard in a side pane.</description>
+    <author name="tableau-workbook-documenter" email="noreply@github.com"
+            organization="tableau-workbook-documenter"
+            website="https://github.com/konpuku/tableau-workbook-documenter"/>
+    <min-api-version>1.1</min-api-version>
+    <source-location>
+      <url>ext/index.html</url>
+    </source-location>
+    <entry-points>
+      <authoring-toolbar region="primary">
+        <label resource-id="name"/>
+        <icon>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+            <rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="#1f5fa8"/>
+            <path d="M4.5 8.2l2.2 2.2 4.8-4.8" stroke="#ffffff" stroke-width="1.8" fill="none"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </icon>
+        <on-click>
+          <side-pane/>
+        </on-click>
+      </authoring-toolbar>
+      <authoring-menu>
+        <label resource-id="name"/>
+        <on-click>
+          <side-pane/>
+        </on-click>
+      </authoring-menu>
+    </entry-points>
+  </workspace-extension>
+  <resources>
+    <resource id="name">
+      <text locale="en_US">twbdoc Live CI</text>
+      <text locale="ja_JP">twbdoc Live CI</text>
+    </resource>
+  </resources>
+</manifest>

@@ -116,7 +116,7 @@ class TestDistribution:
 
     def test_Agent_版だけのファイルが存在する(self) -> None:
         paths = self._agent_only_paths()
-        assert {"install_skill.bat", r"app\install_skill.ps1", r"app\skills"} <= set(paths)
+        assert {"install_skill.bat", r"app\install_skill.ps1", r"app\skills", r"app\studio_extension"} <= set(paths)
         for relative in paths:
             assert (ROOT_DIR / relative.replace("\\", "/")).exists(), relative
 
@@ -152,6 +152,7 @@ class TestInstallSkill:
                 "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", str(ROOT_DIR / "app" / "install_skill.ps1"),
                 "-Destination", str(tmp_path),
+                "-PackagesDestination", str(tmp_path / "Packages"),
             ],
             capture_output=True,
             timeout=120,
@@ -164,6 +165,10 @@ class TestInstallSkill:
         # app/skills 配下のスキルはすべて入る (twbdoc-explain は twbdoc-ci の run_ci.cmd を使う)
         assert (tmp_path / "twbdoc-explain" / "SKILL.md").exists()
         assert (tmp_path / "twbdoc-review" / "SKILL.md").exists()
+        # Live CI のパネル (ワークスペース拡張機能) も登録する
+        package = tmp_path / "Packages" / "io.github.konpuku.twbdoc-live-ci"
+        assert (package / "extensions" / "ext.trex").exists()
+        assert (package / "content" / "ext" / "index.html").exists()
         config = json.loads(
             (skill / "scripts" / "config.json").read_text(encoding="utf-8")
         )

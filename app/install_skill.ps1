@@ -1,10 +1,14 @@
-﻿# twbdoc のスキル (app\skills 配下のすべて: twbdoc-ci, twbdoc-explain) を
-# Tableau Agent (Tableau Studio) にインストールする
+﻿# twbdoc のスキル (app\skills 配下のすべて: twbdoc-ci, twbdoc-explain, twbdoc-review) を
+# Tableau Agent (Tableau Studio) にインストールし、Live CI のパネル (ワークスペース拡張機能、
+# app\studio_extension) を My Tableau Repository\Packages に登録する。
 # 通常は 1 つ上のフォルダの install_skill.bat を使ってください。
-# 使い方: powershell -ExecutionPolicy Bypass -File app\install_skill.ps1 [-Destination <skills フォルダ>]
+# 使い方: powershell -ExecutionPolicy Bypass -File app\install_skill.ps1
+#           [-Destination <skills フォルダ>] [-PackagesDestination <Packages フォルダ>]
+# -Destination だけを指定したときは、拡張機能は登録しない (テストで本物のリポジトリに書かないため)。
 # インストール後、Tableau Agent のチャットで /reload-skills を実行する。
 param(
-    [string]$Destination = ''
+    [string]$Destination = '',
+    [string]$PackagesDestination = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,7 +51,12 @@ if ($null -eq $python) {
 }
 if ($Destination -eq '') {
     $documents = [Environment]::GetFolderPath('MyDocuments')
-    $Destination = Join-Path $documents 'My Tableau Repository\Tableau Agent\skills'
+    $repository = Join-Path $documents 'My Tableau Repository'
+    $Destination = Join-Path $repository 'Tableau Agent\skills'
+    # Tableau のリポジトリがあるときだけ、Live CI のパネルも登録する
+    if ($PackagesDestination -eq '' -and (Test-Path $repository)) {
+        $PackagesDestination = Join-Path $repository 'Packages'
+    }
 }
 # すべてのスキルをコピーする (twbdoc-explain などは twbdoc-ci の run_ci.cmd を使う)
 $installed = @()
@@ -78,3 +87,15 @@ foreach ($path in $installed) {
 }
 Write-Host (T "  使用する Python: $python" "  Python used: $python")
 Write-Host (T '  Tableau Agent のチャットで /reload-skills を実行してください。' '  Run /reload-skills in the Tableau Agent chat.')
+
+# Live CI のパネル (ワークスペース拡張機能)。パッケージのフォルダごと置き換える
+if ($PackagesDestination -ne '') {
+    foreach ($package in Get-ChildItem (Join-Path $scriptDir 'studio_extension') -Directory) {
+        $packageTarget = Join-Path $PackagesDestination $package.Name
+        if (Test-Path $packageTarget) { Remove-Item $packageTarget -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $packageTarget | Out-Null
+        Copy-Item -Path (Join-Path $package.FullName '*') -Destination $packageTarget -Recurse -Force
+        Write-Host (T "[完了] Live CI のパネルを登録しました: $packageTarget" "[Done] Registered the Live CI pane: $packageTarget")
+    }
+    Write-Host (T '  Tableau Studio の [拡張機能] メニューの「twbdoc Live CI」で開きます。live_ci.bat を起動すると表示されます。' '  Open it from "twbdoc Live CI" in the Tableau Studio Extensions menu; it shows the dashboard while live_ci.bat runs.')
+}
