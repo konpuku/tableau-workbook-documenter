@@ -121,6 +121,9 @@ apply the rest, and tell the user which one failed.
 | `magic-number` | Ask what the number means. If users should change it, propose a parameter (`author-parameter`); if it is fixed, a new named calculated field such as `Target Margin = 0.1` (`author-calc`). Then rewrite every formula that uses the same number to refer to it, as in "Changing an existing calculated field", after one approval: the `magic_numbers` batch lists them per number. For a year, propose a relative date such as `DATEDIFF('year', [Date], TODAY()) = 0` instead. If the number is intentional, offer to add it to `"magic_numbers": {"allow": [...]}` in `.twbdoc.json`. |
 | `inconsistent-font-family` | Propose one spelling or one allowed font and list the sheets that change; apply with `format-worksheets` after approval. |
 | `deep-dependency`, `comment-coverage`, `unused-datasource` | Informational: explain and suggest, do not change anything unless asked. |
+| `catalog-not-using-certified` | The project's catalog (`twbdoc-catalog.json`) has a certified metric with the same formula. Ask whether the field means the same thing; if so, propose renaming it to the catalog name ("Changing an existing calculated field"). If it means something else, the formula should differ: ask the user. |
+| `catalog-definition-conflict` | The field has the name of a catalog entry but a different formula. Show both formulas. Propose either matching the catalog formula or renaming the field if it is a different metric. Never edit the catalog itself: certified entries belong to people. |
+| `catalog-deprecated` | The catalog marks this metric as deprecated. Propose switching to the successor named in the message (repoint the formulas that use the field, as in "Changing an existing calculated field"), then ask the user to delete the old field by hand. |
 
 Rules:
 
