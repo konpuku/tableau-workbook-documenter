@@ -87,14 +87,18 @@ an agreed definition by name and, once you have drafted it, by formula:
 - A `candidate` or `draft` match: show it, say that it is not certified yet, and
   ask whether to use it.
 - A `deprecated` match: do not use it; use the entry named in `replaced_by`.
-- No match: write the calculation as usual. Afterwards offer to add it to the
-  catalog as a candidate. Only after the user approves, write a draft file in a
-  temporary folder:
+- No match: write the calculation as usual. Afterwards look at the field's
+  `promotion` in the `export` JSON (see below). If `promotable` is false, do not
+  offer it for the catalog: tell the user the `blockers` (for example a table
+  calculation or a parameter makes the value depend on the view) and keep it in
+  the workbook. Otherwise offer to add it to the catalog as a candidate, and
+  mention any `notes` (for example how filters apply to FIXED). Only after the
+  user approves, write a draft file in a temporary folder:
 
   ```json
   {"entries": [{"id": "<short id>", "name": "<field name>", "kind": "metric",
     "definition": "<one sentence>", "formula": "<formula with display names>",
-    "status": "candidate",
+    "level": "<promotion.level>", "status": "candidate",
     "origins": [{"workbook": "<workbook file>", "field": "<internal name>"}]}]}
   ```
 
@@ -191,7 +195,9 @@ It prints JSON (exit codes as above: 6 = External Client API not reachable).
 
 - `calculated_fields[]`: `display_name`, `name` (internal), `formula` (with display
   names), `comment`, `depends_on` (direct), `depends_on_all` (everything it depends
-  on, through other calculated fields), `referenced_by`, `used_in_worksheets`, `unused`.
+  on, through other calculated fields), `referenced_by`, `used_in_worksheets`, `unused`,
+  `promotion` (`level`: `row` / `aggregate` / `lod` / `table_calc`; `promotable`;
+  `blockers` and `notes` with a `message` each).
 - `datasources[].fields[]` and `parameters[]`: `used_in_worksheets` and `referenced_by`.
 - `worksheets[]`: `fields` used, `filters`, `dashboards`; `dashboards[]`: `worksheets`;
   `actions[]`.

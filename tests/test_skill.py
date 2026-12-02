@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from twbdoc.ci.rules import RULE_IDS
+from twbdoc.promotion import LEVELS
 
 SKILL = Path(__file__).resolve().parents[1] / "app" / "skills" / "twbdoc-ci" / "SKILL.md"
 
@@ -55,6 +56,7 @@ def test_新しい計算の前に台帳を探す() -> None:
 
     block = section[section.index("```json") + len("```json"):]
     draft = block[: block.index("```")]
+    draft = draft.replace('"<promotion.level>"', '"aggregate"')
     draft = re.sub(r"<[^>]+>", "x", draft)
     catalog = parse_catalog(json.loads(draft))
     assert catalog.entries[0].status == "candidate"
@@ -106,6 +108,8 @@ def test_質問に答えるときは_export_を使う() -> None:
     known = TOP_LEVEL_KEYS | CALC_KEYS | FIELD_KEYS | {
         "fields", "filters", "dashboards", "worksheets", "unsaved", "kind",
         "field", "calculated_field", "parameter", "unknown",
+        # promotion (twbdoc.promotion)
+        "level", "promotable", "blockers", "notes", "message", *LEVELS,
     }
     assert named <= known, named - known
 

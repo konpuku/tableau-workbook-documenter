@@ -16,6 +16,7 @@ Git で管理する前提。ワークブックの隣の notes.json (説明文) �
           "formula": "SUM([利益]) / SUM([売上])",
           "formula_hash": "…",            (保存時に formula から計算する)
           "grain": "注文明細",
+          "level": "aggregate",            (row / aggregate / lod / table_calc)
           "synonyms": ["粗利率"],
           "owner": "営業企画",
           "status": "certified",
@@ -29,6 +30,8 @@ Git で管理する前提。ワークブックの隣の notes.json (説明文) �
 - status は draft (下書き) / candidate (候補) / certified (認定) / deprecated (廃止予定)。
 - source は "ai" (AI が書いた) か "human" (人が書いた・手直しした)。
   認定と廃止予定にできるのは人だけ (source=human)。AI の書き込みは下書きと候補に限る。
+- level は計算の分類 (行レベル・集計・LOD 表現・表計算。twbdoc.promotion)。
+  `catalog scan` の候補に付く値を写す。
 - formula は計算フィールドの式を表示名で書いたもの。ワークブックの計算式と比べるときは
   `canonical_formula` で空白・大文字小文字・コメント・データソース名の違いを吸収する。
 """
@@ -46,6 +49,7 @@ from .errors import InvalidFileError
 from .health import _BLOCK_COMMENT_PATTERN, _LINE_COMMENT_PATTERN
 from .i18n import JA, Translator
 from .notes import SOURCE_AI, SOURCE_HUMAN, SOURCES, Notes
+from .promotion import LEVELS
 
 SCHEMA_VERSION = 1
 CATALOG_FILE_NAME = "twbdoc-catalog.json"
@@ -80,6 +84,7 @@ class CatalogEntry:
     definition: str = ""
     formula: str = ""
     grain: str = ""
+    level: str = ""
     synonyms: tuple[str, ...] = ()
     owner: str = ""
     status: str = STATUS_DRAFT
@@ -295,6 +300,7 @@ def parse_catalog(
             definition=text("definition"),
             formula=text("formula"),
             grain=text("grain"),
+            level=choice("level", ("", *LEVELS), ""),
             synonyms=tuple(s.strip() for s in synonyms if s.strip()),
             owner=text("owner"),
             status=choice("status", STATUSES, STATUS_DRAFT),
@@ -326,6 +332,8 @@ def entry_to_dict(entry: CatalogEntry) -> dict:
         data["formula_hash"] = entry.formula_hash
     if entry.grain:
         data["grain"] = entry.grain
+    if entry.level:
+        data["level"] = entry.level
     if entry.synonyms:
         data["synonyms"] = list(entry.synonyms)
     if entry.owner:

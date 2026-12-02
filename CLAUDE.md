@@ -52,6 +52,7 @@ app/twbdoc/
 ├── health.py         # 健康診断 (保守リスクの機械チェック)
 ├── notes.py          # 説明文 (<名前>.twbdoc/notes.json)
 ├── catalog.py        # 意味の台帳 (twbdoc-catalog.json) の読み書き・結合
+├── promotion.py      # 計算の分類と、セマンティックレイヤーへ昇格できるかの判定
 ├── parsers/          # XML → モデル (章ごとに分割)
 └── renderers/        # モデル → Markdown / HTML (章ごとに分割)
 ```

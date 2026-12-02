@@ -29,7 +29,7 @@ TOP_LEVEL_KEYS = {
 CALC_KEYS = {
     "name", "display_name", "datasource", "datatype", "role", "calc_class",
     "formula", "raw_formula", "comment", "inline_comments", "table_calc",
-    "depends_on", "depends_on_all", "referenced_by", "used_in_worksheets", "unused",
+    "depends_on", "depends_on_all", "referenced_by", "used_in_worksheets", "unused", "promotion",
 }
 FIELD_KEYS = {
     "name", "display_name", "datatype", "role", "table", "calculated", "hidden",
@@ -95,6 +95,15 @@ class TestContent:
         assert rate["used_in_worksheets"] == ["売上推移"]
         assert rate["unused"] is False
         assert _by_name(exported["calculated_fields"], "利益率判定")["unused"] is True
+
+    def test_昇格の判定(self, exported) -> None:
+        rate = _by_name(exported["calculated_fields"], "利益率")["promotion"]
+        assert rate["level"] == "aggregate" and rate["promotable"] is True
+        judge = _by_name(exported["calculated_fields"], "利益率判定")["promotion"]
+        assert judge["promotable"] is False
+        assert [(b["code"], b["detail"]) for b in judge["blockers"]] == [
+            ("parameter", "上位顧客数")
+        ]
 
     def test_パラメーターの使用箇所(self, exported) -> None:
         top = _by_name(exported["parameters"], "上位顧客数")
