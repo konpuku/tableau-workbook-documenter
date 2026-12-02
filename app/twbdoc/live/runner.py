@@ -61,6 +61,8 @@ class LiveState:
     spec_markdown: str = ""
     spec_html: str = ""
     out_dir: str = ""
+    # 使っている台帳 ({"path", "entries", "certified"})。無ければ None
+    catalog: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -76,6 +78,7 @@ class LiveState:
             ],
             "events": self.events,
             "out_dir": self.out_dir,
+            "catalog": self.catalog,
         }
 
 
@@ -206,7 +209,8 @@ class LiveRunner:
         root = parse_workbook_xml_bytes(snap.xml, source_file, t)
         workbook = parse_workbook(root, source_file=source_file)
         extra = studio_invalid_fields(snap.diagnostics, snap.sheet_names, t)
-        findings = run_checks(workbook, t, extra, self.config, self._load_catalog(snap))
+        catalog = self._load_catalog(snap)
+        findings = run_checks(workbook, t, extra, self.config, catalog)
         current = snapshot(workbook)
         sheet_renames = renames_from_ids(self._prev_sheet_ids, snap.sheet_ids)
         changes = diff_snapshots(
@@ -257,6 +261,11 @@ class LiveRunner:
             state.status = self.source.status()
             state.error = ""
             state.out_dir = self._last_out
+            state.catalog = None if catalog is None else {
+                "path": str(catalog.path) if catalog.path else "",
+                "entries": len(catalog.entries),
+                "certified": sum(e.status == "certified" for e in catalog.entries),
+            }
             state.version += 1
             self.changed.notify_all()
 

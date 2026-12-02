@@ -2,6 +2,7 @@
 最初の引数が export なら、検査の代わりにワークブックの構造 (twbdoc export) を出力する。
 notes なら、説明文 (notes.json) の状況確認・下書きの結合 (twbdoc notes) を行う。
 review / fix-plan なら、公開前レビューの材料・まとめて直す計画を出力する。
+catalog なら、意味の台帳 (twbdoc-catalog.json) を探す・下書きを結合する (twbdoc catalog)。
 
 Tableau Agent は install_skill.ps1 が書き出す run_ci.cmd 経由でこれを実行する。
 twbdoc の app フォルダは、同じく install_skill.ps1 が書き出す config.json の
@@ -47,6 +48,12 @@ def main() -> int:
     from twbdoc.cli import main as twbdoc_main
 
     rest = sys.argv[1:]
+    if rest[:1] == ["catalog"]:
+        # catalog find / apply / status: 台帳は開いているワークブックのフォルダから探す
+        # (--catalog で指定したとき・scan はそのまま)
+        if rest[1:2] != ["scan"] and "--catalog" not in rest:
+            rest = [*rest, "--studio"]
+        return twbdoc_main(rest)
     if rest[:1] and rest[0] in STUDIO_COMMANDS:
         # export / notes status / notes apply --draft <file> / review / fix-plan
         # (twbdoc-explain・twbdoc-review スキルも使う)

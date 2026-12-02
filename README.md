@@ -399,8 +399,14 @@ Live CI は台帳を書き換えると検査し直します。
 | `catalog-not-using-certified` | 認定済みの指標と同じ式なのに、名前が違う |
 | `catalog-definition-conflict` | 台帳の項目と同じ名前なのに、式が違う (認定済みなら警告、それ以外は情報) |
 | `catalog-deprecated` | 台帳で廃止予定の指標を使っている |
+| `catalog-matches-candidate` | 台帳の下書き・候補と同じ式なのに、名前が違う (情報。名前をそろえて認定を依頼) |
+
+Live CI の見出しには、使っている台帳の件数 (認定済みの件数) を表示します。
+台帳のルールの「依頼文をコピー」は、台帳に合わせて直す (台帳そのものは変えない) 依頼文になります。
 
 ```bash
+python -m twbdoc catalog find 利益率                      # 名前・同義語・説明で台帳を探す (JSON)
+python -m twbdoc catalog find --formula "SUM([利益]) / SUM([売上])"  # 式で探す
 python -m twbdoc catalog scan <フォルダ>                 # フォルダ配下のワークブックを横断して照合
 python -m twbdoc catalog scan <フォルダ> --format json --fail-on warning
 python -m twbdoc catalog apply --draft draft.json        # 下書きを台帳に結合 (AI の下書き)
@@ -408,6 +414,11 @@ python -m twbdoc catalog apply --draft draft.json --source human  # 人が書い
 python -m twbdoc catalog apply --from-notes book.twbdoc\notes.json  # notes.json の用語集を取り込む
 python -m twbdoc catalog status                          # 状態ごとの件数 (JSON)
 ```
+
+**Agent 版**: twbdoc-ci スキルは、新しい計算フィールドを書く前に `catalog find` で台帳を探し、
+認定済みの定義があればそれを使います。無ければ通常どおり書き、承認を得てから台帳に「候補」として登録します
+(スキルからは認定・廃止予定にできません)。`catalog find` / `apply` / `status` に `--studio` を付けると、
+Tableau Studio で開いているワークブックの保存先から台帳を探します。
 
 `catalog scan` は台帳のルールに加えて、ワークブックをまたいで「同じ式で名前が違う」
 (`catalog-same-formula`) と「同じ名前で式が違う」(`catalog-same-name`) を探し、

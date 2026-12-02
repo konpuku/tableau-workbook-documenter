@@ -1,6 +1,6 @@
 ---
 name: twbdoc-ci
-description: Run twbdoc CI checks on the workbook open in Tableau Studio (unused calculated fields and parameters, unresolved references, invalid fields on sheets, duplicate formulas, default sheet names, placeholder calc names, uncommented complex formulas, extract row limits, inconsistent font sizes and fonts, naming conventions, hard-coded numbers in comparisons). Use after editing a workbook, when the user asks to "check", "lint", "CI", "review" or "clean up" the workbook, or before saving or publishing. Explains each finding, proposes a fix, and applies it only after the user approves (several comments, renames or hard-coded numbers together in one approval). Also answers questions about the open workbook's structure (where a field is used, what a calculated field depends on) from twbdoc's workbook export.
+description: Run twbdoc CI checks on the workbook open in Tableau Studio (unused calculated fields and parameters, unresolved references, invalid fields on sheets, duplicate formulas, default sheet names, placeholder calc names, uncommented complex formulas, extract row limits, inconsistent font sizes and fonts, naming conventions, hard-coded numbers, catalog differences). Before writing a new calculated field, looks it up in the project's catalog (twbdoc-catalog.json). Use after editing a workbook, when the user asks to "check", "lint", "CI", "review" or "clean up" the workbook, or before saving or publishing. Explains each finding, proposes a fix, and applies it only after the user approves (several comments, renames or hard-coded numbers together in one approval). Also answers questions about the open workbook's structure (where a field is used, what a calculated field depends on) from twbdoc's workbook export.
 ---
 
 # twbdoc CI for the open workbook
@@ -65,6 +65,48 @@ stays unchanged and a duplicate appears. To change an existing field:
 Use `author-calc` only to add a new calculated field, and `author-parameter` only
 to add a new parameter.
 
+### Writing a new calculated field: check the catalog first
+
+A project can keep agreed definitions in a catalog (`twbdoc-catalog.json`) in the
+workbook's folder or a folder above it. Before creating any calculated field with
+`author-calc` (also when the user asks for a new metric outside a check), look for
+an agreed definition by name and, once you have drafted it, by formula:
+
+```
+"<this skill folder>\scripts\run_ci.cmd" catalog find "<name or words>"
+"<this skill folder>\scripts\run_ci.cmd" catalog find --formula "<formula with display names>"
+```
+
+- Exit code 2 with "not found" means the project has no catalog: continue as usual.
+- `matches` lists entries, strongest first. Each has `match` (`name`, `synonym`,
+  `formula`, `partial-name` or `definition`), `status`, `name`, `formula` and `id`.
+- A `certified` match: use it. If the data source already has that field (for
+  example a published data source), use the field. Otherwise create the
+  calculated field with the catalog's `name` and `formula`, and tell the user it
+  follows the catalog entry (`id`).
+- A `candidate` or `draft` match: show it, say that it is not certified yet, and
+  ask whether to use it.
+- A `deprecated` match: do not use it; use the entry named in `replaced_by`.
+- No match: write the calculation as usual. Afterwards offer to add it to the
+  catalog as a candidate. Only after the user approves, write a draft file in a
+  temporary folder:
+
+  ```json
+  {"entries": [{"id": "<short id>", "name": "<field name>", "kind": "metric",
+    "definition": "<one sentence>", "formula": "<formula with display names>",
+    "status": "candidate",
+    "origins": [{"workbook": "<workbook file>", "field": "<internal name>"}]}]}
+  ```
+
+  and apply it with `"<this skill folder>\scripts\run_ci.cmd" catalog apply --draft "<draft file>"`.
+  The result lists `added`, `updated`, `skipped_human` and `rejected` (for
+  example `same-name:<id>` when another entry already uses that name: show that
+  entry to the user instead). Exit code 2 can also mean the workbook has not been
+  saved yet: ask the user to save it first.
+- Never set `status` to `certified` or `deprecated` and never edit
+  `twbdoc-catalog.json` directly. Certifying a definition belongs to people; the
+  command rejects it from the skill.
+
 ### Fixing many findings at once
 
 Comments, names and hard-coded numbers can be fixed in one approval instead of
@@ -123,6 +165,7 @@ apply the rest, and tell the user which one failed.
 | `deep-dependency`, `comment-coverage`, `unused-datasource` | Informational: explain and suggest, do not change anything unless asked. |
 | `catalog-not-using-certified` | The project's catalog (`twbdoc-catalog.json`) has a certified metric with the same formula. Ask whether the field means the same thing; if so, propose renaming it to the catalog name ("Changing an existing calculated field"). If it means something else, the formula should differ: ask the user. |
 | `catalog-definition-conflict` | The field has the name of a catalog entry but a different formula. Show both formulas. Propose either matching the catalog formula or renaming the field if it is a different metric. Never edit the catalog itself: certified entries belong to people. |
+| `catalog-matches-candidate` | Informational: the formula matches a catalog entry that is not certified yet. Ask whether it means the same; if so, offer to rename the field to the catalog name, and suggest asking the entry's `owner` to certify it. |
 | `catalog-deprecated` | The catalog marks this metric as deprecated. Propose switching to the successor named in the message (repoint the formulas that use the field, as in "Changing an existing calculated field"), then ask the user to delete the old field by hand. |
 
 Rules:

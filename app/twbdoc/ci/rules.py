@@ -489,6 +489,7 @@ RULE_IDS = (
     "catalog-not-using-certified",
     "catalog-definition-conflict",
     "catalog-deprecated",
+    "catalog-matches-candidate",
 )
 
 

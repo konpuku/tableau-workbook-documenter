@@ -23,7 +23,12 @@ from twbdoc.catalog import (
     parse_catalog,
     save_catalog,
 )
-from twbdoc.ci.catalog_rules import CATALOG_RULE_IDS, catalog_findings, scan_report
+from twbdoc.ci.catalog_rules import (
+    CATALOG_RULE_IDS,
+    catalog_findings,
+    scan_report,
+    search_catalog,
+)
 from twbdoc.ci.config import CheckConfig
 from twbdoc.ci.rules import RULE_IDS, run_checks
 from twbdoc.cli import main
@@ -193,6 +198,12 @@ class TestRules:
         assert _rules(findings) == [("catalog-deprecated", "売上 (旧)")]
         assert '"売上合計"' in findings[0].message
 
+    def test_候補と同じ式なら情報として知らせる(self) -> None:
+        book = _workbook(_calc("平均客単価", "sum([売上])/countd([顧客])"))
+        findings = catalog_findings(book, self.CATALOG, EN)
+        assert _rules(findings) == [("catalog-matches-candidate", "平均客単価")]
+        assert findings[0].severity == "info" and "candidate" in findings[0].message
+
     def test_台帳どおりなら指摘しない_用語は照合しない(self) -> None:
         book = _workbook(_calc("利益率", PROFIT_RATIO), _calc("利益", "SUM([Profit])"))
         assert catalog_findings(book, self.CATALOG, EN) == []
@@ -204,6 +215,34 @@ class TestRules:
         off = replace(config, severities={"catalog-not-using-certified": "off"})
         assert "catalog-not-using-certified" not in {f.rule for f in run_checks(book, EN, config=off)}
         assert "catalog-not-using-certified" not in {f.rule for f in run_checks(book, EN)}
+
+
+class TestFind:
+    CATALOG = Catalog((
+        _entry("pr", "利益率", PROFIT_RATIO, synonyms=("粗利率",), definition="売上に対する利益の割合"),
+        _entry("pr2", "利益率 (速報)", PROFIT_RATIO, status="candidate", source="ai"),
+        _entry("hi", "高利益", "[利益率] > 0.1"),
+        _entry("aov", "客単価", "SUM([売上]) / COUNTD([顧客])", definition="1 人あたりの売上"),
+    ))
+
+    def _ids(self, matches) -> list[str]:
+        return [m["id"] for m in matches]
+
+    def test_名前_同義語_一部_説明で探す(self) -> None:
+        assert self._ids(search_catalog(self.CATALOG, "利益率"))[0] == "pr"
+        assert search_catalog(self.CATALOG, "粗利率")[0]["match"] == ["synonym"]
+        # 一部一致どうしは認定済みが先 (同じなら名前順)
+        assert self._ids(search_catalog(self.CATALOG, "利益")) == ["pr", "hi", "pr2"]
+        assert search_catalog(self.CATALOG, "1 人あたり")[0]["match"] == ["definition"]
+        assert search_catalog(self.CATALOG, "在庫") == []
+
+    def test_式で探し_認定済みを先に並べる(self) -> None:
+        matches = search_catalog(self.CATALOG, formula="sum([利益])/sum([売上])")
+        assert self._ids(matches) == ["pr", "pr2"]
+        assert matches[0]["match"] == ["formula"] and matches[0]["status"] == "certified"
+
+    def test_台帳の指標を参照する式も展開して探す(self) -> None:
+        assert self._ids(search_catalog(self.CATALOG, formula="[粗利率] > 0.1")) == ["hi"]
 
 
 class TestScan:
@@ -321,6 +360,44 @@ class TestCommands:
         monkeypatch.chdir(tmp_path)
         assert main(["catalog", "status"]) == EXIT_INPUT_ERROR
 
+    def test_find(self, tmp_path, capsys, monkeypatch) -> None:
+        monkeypatch.chdir(tmp_path)
+        assert main(["catalog", "find", "利益率"]) == EXIT_INPUT_ERROR  # 台帳が無い
+        save_catalog(tmp_path / CATALOG_FILE_NAME, Catalog((_entry("pr", "利益率", PROFIT_RATIO),)))
+        capsys.readouterr()
+        assert main(["catalog", "find"]) == EXIT_INPUT_ERROR  # 探すものが無い
+        assert main(["catalog", "find", "--formula", "SUM([利益])/SUM([売上])"]) == EXIT_OK
+        data = json.loads(capsys.readouterr().out)
+        assert data["certified_match"] is True and data["matches"][0]["id"] == "pr"
+
+    def _fake_studio(self, monkeypatch, location: str | None) -> None:
+        from twbdoc.live import studio
+
+        class Client:
+            def workbook(self) -> dict:
+                return {"title": "Book", "location": location}
+
+        monkeypatch.setattr(studio, "connect", lambda workbook=None: Client())
+
+    def test_studio_では開いているワークブックのフォルダから台帳を探す(
+        self, tmp_path, capsys, monkeypatch
+    ) -> None:
+        project = tmp_path / "project"
+        (project / "sales").mkdir(parents=True)
+        save_catalog(project / CATALOG_FILE_NAME, Catalog((_entry("pr", "利益率", PROFIT_RATIO),)))
+        monkeypatch.chdir(tmp_path)
+        self._fake_studio(monkeypatch, str(project / "sales" / "book.twbx"))
+        assert main(["catalog", "find", "利益率", "--studio"]) == EXIT_OK
+        assert json.loads(capsys.readouterr().out)["catalog"] == str(project / CATALOG_FILE_NAME)
+
+    def test_studio_で未保存なら台帳を作れない(self, tmp_path, capsys, monkeypatch) -> None:
+        monkeypatch.chdir(tmp_path)
+        self._fake_studio(monkeypatch, None)
+        draft = tmp_path / "draft.json"
+        draft.write_text('{"entries": [{"id": "a", "name": "A"}]}', encoding="utf-8")
+        assert main(["catalog", "apply", "--draft", str(draft), "--studio"]) == EXIT_INPUT_ERROR
+        assert not (tmp_path / CATALOG_FILE_NAME).exists()
+
     def test_check_は台帳を見つけて台帳のルールを足す(self, tmp_path, minimal_twb_xml, capsys) -> None:
         project = self._project(tmp_path, minimal_twb_xml)
         self._write_catalog(project, [
@@ -346,7 +423,12 @@ class TestLive:
         runner = LiveRunner(FileSource(book), None)
         assert runner.tick()
         assert "catalog-not-using-certified" not in {f["rule"] for f in runner.snapshot_state()["findings"]}
+        assert runner.snapshot_state()["catalog"] is None
         save_catalog(tmp_path / CATALOG_FILE_NAME, Catalog((_entry("pr", "利益率", PROFIT_RATIO),)))
         assert runner.tick()  # ワークブックは変わっていないが、台帳が変わったので検査し直す
-        assert "catalog-not-using-certified" in {f["rule"] for f in runner.snapshot_state()["findings"]}
+        state = runner.snapshot_state()
+        assert "catalog-not-using-certified" in {f["rule"] for f in state["findings"]}
+        assert state["catalog"] == {
+            "path": str(tmp_path / CATALOG_FILE_NAME), "entries": 1, "certified": 1,
+        }
         assert not runner.tick()

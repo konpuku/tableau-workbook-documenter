@@ -1,7 +1,9 @@
 """意味の台帳 (twbdoc-catalog.json) を使う CI ルールと、ワークブック横断の照合。
 
 - ワークブック 1 冊 × 台帳 (`check` / `review` / `fix-plan` / Live CI / `catalog scan`):
-  catalog-not-using-certified, catalog-definition-conflict, catalog-deprecated
+  catalog-not-using-certified, catalog-definition-conflict, catalog-deprecated,
+  catalog-matches-candidate
+- 台帳の検索 (`catalog find`): search_catalog
 - 複数のワークブック同士 (`catalog scan` のみ):
   catalog-same-formula, catalog-same-name
 
@@ -46,6 +48,7 @@ CATALOG_RULE_IDS = (
     "catalog-not-using-certified",
     "catalog-definition-conflict",
     "catalog-deprecated",
+    "catalog-matches-candidate",
 )
 SCAN_RULE_IDS = ("catalog-same-formula", "catalog-same-name")
 SCAN_SCHEMA_VERSION = 1
@@ -61,7 +64,7 @@ class _CatalogIndex:
             for name in entry.names():
                 self.by_name.setdefault(name_key(name), entry)
         # 台帳の式どうしの参照 ([利益率] > 0.1 など) も展開して比べる
-        definitions = {
+        self.definitions = definitions = {
             name_key(name): entry.formula
             for entry in defined
             if entry.formula
@@ -195,7 +198,71 @@ def catalog_findings(workbook: Workbook, catalog: Catalog, t: Translator = JA) -
                     RENAME_FIELD_TOOLS,
                 )
             )
+        elif (
+            by_hash is not None
+            and name_key(calc.display_name) not in {name_key(n) for n in by_hash.names()}
+        ):
+            # 下書き・候補と同じ式: 名前をそろえれば台帳が育つため、情報として知らせる
+            findings.append(
+                _make(
+                    "catalog-matches-candidate",
+                    SEVERITY_INFO,
+                    t("台帳の候補と同じ計算", "Same calculation as a catalog candidate"),
+                    calc.display_name,
+                    t(f"台帳の「{by_hash.name}」({by_hash.id}, {by_hash.status}) と同じ式です。"
+                      "同じ意味なら名前をそろえ、認定を担当者に依頼してください。",
+                      f"The formula is the same as \"{by_hash.name}\" ({by_hash.id}, "
+                      f"{by_hash.status}) in the catalog. If it means the same, align the "
+                      "names and ask the owner to certify it."),
+                    t(f"同じ意味なら名前を「{by_hash.name}」にそろえる。",
+                      f"If it means the same, rename it to \"{by_hash.name}\"."),
+                    RENAME_FIELD_TOOLS,
+                )
+            )
     return findings
+
+
+# --- 台帳の検索 (catalog find) ---------------------------------------------------------
+
+_SCORES = {"name": 100, "synonym": 95, "formula": 90, "partial-name": 60, "definition": 30}
+
+
+def search_catalog(
+    catalog: Catalog, query: str = "", formula: str = "", limit: int = 10
+) -> list[dict]:
+    """名前・同義語・説明・式で台帳を探す (計算を書く前に、合意済みの定義が無いか確かめる)。
+
+    一致の強さ (名前 > 同義語 > 式 > 名前の一部 > 説明) と認定済みかで並べる。
+    戻り値の各要素は台帳の項目に "match" (一致した理由) と "score" を足したもの。
+    """
+    from ..catalog import entry_to_dict
+
+    index = _CatalogIndex(catalog)
+    key = name_key(query) if query else ""
+    folded = query.casefold().strip()
+    prints = _fingerprints(formula, index.definitions, "") if formula.strip() else frozenset()
+    results = []
+    for entry in catalog.entries:
+        reasons: list[str] = []
+        if key:
+            if key == name_key(entry.name):
+                reasons.append("name")
+            elif any(key == name_key(s) for s in entry.synonyms):
+                reasons.append("synonym")
+            elif any(key in name_key(n) or name_key(n) in key for n in entry.names()):
+                reasons.append("partial-name")
+            elif folded and folded in entry.definition.casefold():
+                reasons.append("definition")
+        if prints and index.fingerprints.get(entry.id, frozenset()) & prints:
+            reasons.append("formula")
+        if not reasons:
+            continue
+        score = max(_SCORES[r] for r in reasons)
+        results.append({**entry_to_dict(entry), "match": reasons, "score": score})
+    results.sort(
+        key=lambda r: (-r["score"], r["status"] != STATUS_CERTIFIED, name_key(r["name"]))
+    )
+    return results[:limit]
 
 
 # --- ワークブック横断の照合 (catalog scan) -------------------------------------------------
