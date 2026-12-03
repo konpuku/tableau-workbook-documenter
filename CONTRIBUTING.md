@@ -80,7 +80,7 @@ Issue や PR のコメント、または Issue 本文に **`@claude`** と書く
 ## リリース手順
 
 `v*` のタグを push すると、`.github/workflows/release.yml` が Windows のランナーで
-配布用 zip を 2 つ (同梱 Python 版・同梱 Python + tableauhyperapi 版) 作り、
+配布用 zip を 4 つ (単体版・Agent 版 × 同梱 Python 版・同梱 Python + tableauhyperapi 版) 作り、
 GitHub Release を作って添付します。
 
 1. `app/twbdoc/__init__.py` の `__version__` を上げる PR を出してマージする。
@@ -128,7 +128,7 @@ Labels live in `.github/labels.yml` and sync on push to `main`.
 
 **Releases**: bump `__version__` in `app/twbdoc/__init__.py`, add release notes at
 `.github/release-notes/v<version>.md` (first line `# v<version> <title>`), then push a
-`v<version>` tag on `main`. `.github/workflows/release.yml` builds both distribution zips on a
+`v<version>` tag on `main`. `.github/workflows/release.yml` builds the four distribution zips on a
 Windows runner and publishes the GitHub Release.
 
 Mention **`@claude`** in an issue or PR comment to have Claude Code work on it
