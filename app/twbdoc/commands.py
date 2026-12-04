@@ -631,8 +631,9 @@ def _catalog_parser() -> argparse.ArgumentParser:
     export.add_argument("--model", required=True, help="the dbt model the metrics are defined on")
     export.add_argument("--time-dimension", default="",
                         help="the model's time dimension (defaults.agg_time_dimension)")
-    export.add_argument("--columns", type=Path, default=None,
-                        help='JSON mapping Tableau field names to SQL columns, e.g. {"Sales": "sales_amount"}')
+    export.add_argument("--columns", default=None,
+                        help="a JSON file mapping Tableau field names to SQL columns, or the JSON itself, "
+                        'e.g. {"Sales": "sales_amount"}')
     export.add_argument("--require-verified", action="store_true",
                         help="export only metrics whose latest value comparison matched")
     export.add_argument("--output", "-o", type=Path, default=None, help="write the YAML to this file")
@@ -884,8 +885,12 @@ def _catalog_export(args, t: Translator) -> int:
         return _catalog_not_found(t)
     columns: dict[str, str] = {}
     if args.columns is not None:
+        # "{" で始まる値は JSON そのもの、それ以外は JSON ファイルのパスとして読む
         try:
-            columns = json.loads(args.columns.read_text(encoding="utf-8-sig"))
+            if args.columns.lstrip().startswith("{"):
+                columns = json.loads(args.columns)
+            else:
+                columns = json.loads(Path(args.columns).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as error:
             raise InvalidFileError(f"{args.columns}: {error}") from error
         if not isinstance(columns, dict) or not all(
