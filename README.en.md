@@ -355,8 +355,8 @@ replacement (for example a warehouse metric) under the same condition and record
 `catalog export` writes the certified metrics as dbt Semantic Layer (MetricFlow) YAML
 (`semantic_models` and `metrics`). Only simple aggregations such as `SUM([Sales])` and
 ratios of aggregations such as `SUM([Profit]) / SUM([Sales])` are translated; other formulas
-are skipped with the reason. Pass a JSON mapping from Tableau field names to columns with
-`--columns`, and `--require-verified` to export only metrics whose values matched. The YAML
+are skipped with the reason. Pass a mapping from Tableau field names to columns with
+`--columns`, as a JSON file or as the JSON itself (for example `{"Sales": "sales_amount"}`), and `--require-verified` to export only metrics whose values matched. The YAML
 is a starting point to review in a pull request; twbdoc never writes to the warehouse.
 
 `catalog apply` never lets an AI draft overwrite a

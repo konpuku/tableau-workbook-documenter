@@ -219,6 +219,19 @@ class TestCommands:
         assert main(["catalog", "export", "--catalog", str(path), "--model", "orders",
                      "--columns", str(columns)]) == EXIT_INPUT_ERROR
 
+    def test_export_の列の対応表は_JSON_を直接渡せる(self, tmp_path, capsys) -> None:
+        path = self._catalog(tmp_path)
+        out = tmp_path / "metrics.yml"
+        mapping = json.dumps({"利益": "profit", "売上": "sales"}, ensure_ascii=False)
+        assert main(["catalog", "export", "--catalog", str(path), "--model", "orders",
+                     "--columns", f" {mapping}", "-o", str(out), "--lang", "en"]) == EXIT_OK
+        yaml = out.read_text(encoding="utf-8")
+        assert 'expr: "profit"' in yaml and 'expr: "sales"' in yaml
+        # 壊れた JSON、対応表でない JSON、ないファイルは入力エラー
+        for bad in ('{"利益": ', '{"利益": 1}', str(tmp_path / "missing.json")):
+            assert main(["catalog", "export", "--catalog", str(path), "--model", "orders",
+                         "--columns", bad]) == EXIT_INPUT_ERROR
+
     def test_status_に検証の結果が出る(self, tmp_path, capsys) -> None:
         path = self._catalog(tmp_path)
         main(["catalog", "verify", "gross_margin", "--catalog", str(path), "--condition", "c",

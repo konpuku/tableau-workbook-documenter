@@ -437,7 +437,7 @@ Tableau Studio で開いているワークブックの保存先から台帳を�
 `catalog export` は認定済みの指標を dbt Semantic Layer (MetricFlow) の YAML
 (`semantic_models` と `metrics`) に書き出します。変換するのは `SUM([売上])` のような単純な集計と、
 `SUM([利益]) / SUM([売上])` のような集計同士の割り算 (ratio) だけで、それ以外の式は理由を示して
-書き出しません。`--columns` で Tableau のフィールド名と列名の対応表 (JSON) を渡し、
+書き出しません。`--columns` で Tableau のフィールド名と列名の対応表 (JSON ファイルのパス、または `{"売上": "sales_amount"}` のような JSON そのもの) を渡し、
 `--require-verified` で数値が一致した指標だけに絞れます。書き出した YAML は PR でレビューする雛形で、
 twbdoc は DWH に書き込みません。
 `catalog apply` は `"human"` の項目を AI の下書きで上書きせず、AI の下書きの `certified` / `deprecated`、
