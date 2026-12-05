@@ -16,6 +16,7 @@ twbdoc (tableau-workbook-documenter) は、Tableau のワークブック (`.twbx
 | AI の書き込みは提案 | AI が書いたものには出典 (`source: "ai"`) を付け、人が書いたものを上書きしない | 人の判断を守り、AI の出力を後から見分けられるようにする |
 | ファイルが正本 | 設定・説明文・台帳は JSON ファイルで、Git で管理できる | 差分・レビュー・履歴をそのまま使える |
 | 用語は Tableau 公式ヘルプ表記 | 日英の文言は Tableau のヘルプに合わせる | 利用者が画面と同じ言葉で読める |
+| 見た目はデジタル庁デザインシステム | 色・書体・フォーカスは `theme.py` のデザイントークンだけを使う。ライトテーマのみ、Web フォントなし | 読みやすさとアクセシビリティ (コントラスト比 4.5:1 以上) をそろえ、オフラインでも同じに見せる |
 
 ## 2. 全体像
 
@@ -93,6 +94,7 @@ app/
 │   ├── semantic.py         # 認定済み指標をセマンティックレイヤー (dbt) の定義に書き出す
 │   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー
 │   ├── sampler.py          # サンプル値 (hyper / csv / xlsx)
+│   ├── theme.py            # 画面の見た目 (デジタル庁デザインシステムのデザイントークン)
 │   └── i18n.py             # 日英の訳語
 ├── skills/                 # Tableau Agent スキル (Agent 版のみ)
 │   ├── twbdoc-ci/          # 検査・修正・質問への回答・台帳の参照 (scripts/run_ci.cmd が入口)
@@ -222,6 +224,7 @@ flowchart LR
 | 設計書の章 | `parsers/` に解析、`model.py` に型、`renderers/` に出力。文言は `i18n` に |
 | スキルから使うコマンド | `commands.py` にサブコマンドを足し、`skills/twbdoc-ci/scripts/twbdoc_ci.py` の振り分けを足す |
 | 台帳の項目 | `catalog.py` の `CatalogEntry`・`parse_catalog`・`entry_to_dict` を同時に変え、`SCHEMA_VERSION` を検討する |
+| 画面の色・書体 | 色は直書きせず `theme.py` のトークンを使う (HTML は `var(--color-…)`、SVG は `color()`)。足りないトークンは DADS の値から `COLORS` に足す。Studio のパネル (`ext/index.html`) は値を直接書くので、`theme.py` と同じ値にする (テストが確認する) |
 
 挙動を変えたら `tests/` にテストを足します。CI は ubuntu / windows × Python 3.10 / 3.12 で動きます。
 

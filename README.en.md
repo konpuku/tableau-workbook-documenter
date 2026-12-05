@@ -79,6 +79,11 @@ contents links and formula tooltips all work without VS Code (mermaid.js is
 bundled, everything works offline). Images are embedded in the HTML, so the
 single HTML file can be shared on its own.
 
+The documentation, layout diagrams and the Live CI page use the colours, typefaces and
+focus styles (design tokens) of the [Digital Agency Design System](https://design.digital.go.jp/)
+of Japan, in a light theme only. Text uses Noto Sans JP when installed and falls back to
+BIZ UDPGothic, Yu Gothic UI or Meiryo. No web fonts are loaded, so pages look the same offline.
+
 ### 2. Double-click (batch)
 
 Double-click `generate_doc.bat` to process every `.twbx` / `.twb` in that folder
@@ -439,3 +444,7 @@ documentation matches what users see in Tableau Desktop.
 ## Licence
 
 MIT License. See [LICENSE](LICENSE).
+
+The colour and typeface values come from the design tokens of the Digital Agency Design System
+code snippets ([design-system-example-components-html](https://github.com/digital-go-jp/design-system-example-components-html), MIT License,
+Copyright (c) 2025 Digital Agency of Japan), kept in `app/twbdoc/theme.py`.
