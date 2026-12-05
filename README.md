@@ -15,7 +15,7 @@ Tableau ワークブック (.twbx / .twb) を解析し、設計書 (HTML / Markd
 
 | | 単体版 (`standalone`) | Agent 版 (`agent`) |
 | --- | --- | --- |
-| 向いている人 | Tableau Plus のライセンスがない人を含む、すべての利用者 | Tableau Studio と Tableau Agent を使える人 (Tableau Plus の Creator) |
+| 向いている人 | すべての利用者 (Tableau Studio がなくても使える) | Tableau Studio と Tableau Agent を使える人 (必要なものは下記) |
 | 生成 AI | 使わない (外部に何も送らない) | Tableau Agent の AI を使う (twbdoc 本体は使わない) |
 | 含まれるもの | `generate_doc.bat` (設計書)、`live_ci.bat` (Live CI) | 単体版 + `install_skill.bat` (Tableau Agent のスキル) |
 | Live CI | 保存したファイルを監視 (Tableau Studio があれば未保存の編集も) | 同左 + Tableau Studio の横のパネルに表示 |
@@ -23,6 +23,25 @@ Tableau ワークブック (.twbx / .twb) を解析し、設計書 (HTML / Markd
 迷ったら単体版を使ってください。Agent 版では、スキルを使うときにワークブックの中身
 (計算式・フィールド名など) が Tableau Agent を通じて Tableau の生成 AI に渡ります。
 **社内で Tableau Agent の利用が認められているか確認してから使ってください。**
+
+### Agent 版に必要なもの
+
+Tableau の公式ヘルプ ([Use Tableau Agent for Tableau Studio](https://help.tableau.com/current/pro/desktop/en-us/tableau-studio-agent.htm)) によると、
+Tableau Studio の Tableau Agent を使うには次のものが必要です。
+
+- Tableau Desktop 2026.3.1 以降で、Tableau Studio が有効であること
+- サインインするサイト: Tableau Cloud (Tableau+・Tableau Cloud+・新規サイトのトライアル)、
+  または Tableau Server+ 2026.3 以降。サイトロールは Creator 以上
+- サイト管理者が、AI in Tableau の設定で「Tableau Agent in Authoring」(Tableau Studio 用) をオンにしていること
+- 初回に Anthropic の EULA に同意すること
+
+生成 AI に渡るデータの扱い ([AI in Tableau のデータの扱い](https://help.tableau.com/current/tableau/en-us/tableau_gai_data.htm)、[AI in Tableau and Trust](https://help.tableau.com/current/tableau/en-us/tableau_gai_einstein_trust.htm)):
+
+- Tableau Agent は、会話、データソースのメタデータ (計算式を含む)、ワークブックの中身、ツールの結果を生成 AI に送ります。
+  **スキルが実行した twbdoc の結果 (計算式・フィールド名・指摘) も、ツールの結果として渡ります。**
+  twbdoc 自身が外部へ送ることはありません。
+- Tableau Cloud では、Einstein Trust Layer が個人情報を伏せ、LLM の提供元はデータを保持せず、学習にも使いません。
+- Tableau Server では、Einstein Trust Layer を通らず、組織が接続した LLM に直接送られます。扱いは組織と提供元との契約によります。
 
 ## 出力言語
 
@@ -137,15 +156,16 @@ Tableau Desktop 2026.3.1 以降の **Tableau Studio** で開いているワー�
 
 ### 準備
 
-1. Tableau Desktop で **ヘルプ > 設定とパフォーマンス > External Client API Access** をオンにして再起動
-2. Python 3.10 以上 (または同梱 Python)
+1. Tableau Desktop 2026.3.1 以降で、Tableau Studio が使えること
+2. Tableau Desktop で **ヘルプ > 設定とパフォーマンス > External Client API Access** をオンにして再起動
+3. Python 3.10 以上 (または同梱 Python)
 
 ### 監視を始める
 
 `live_ci.bat` をダブルクリックすると、ブラウザでダッシュボード (http://127.0.0.1:8765/) が開きます。
 
 - Tableau Studio に接続できれば、開いているワークブックを監視します (保存前の編集も反映)。
-- 接続できない場合 (Tableau Plus のライセンスがない、External Client API が無効など) は、
+- 接続できない場合 (Tableau Studio が使えない、External Client API が無効など) は、
   ファイル選択ダイアログで選んだ保存済みワークブックを監視します。保存するたびに結果が更新されます。
 - `live_ci.bat` に .twbx / .twb をドラッグ&ドロップすると、そのファイルを監視します。
 - 接続できるかどうかは `python -m twbdoc studio-status` で確認できます (接続できれば終了コード 0、できなければ 6)。
