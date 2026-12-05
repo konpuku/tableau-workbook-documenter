@@ -20,7 +20,7 @@ both; the only difference is the Tableau Agent integration.
 
 | | Standalone (`standalone`) | Agent (`agent`) |
 | --- | --- | --- |
-| For | Everyone, including users without a Tableau Plus licence | Users of Tableau Studio and the Tableau Agent (Tableau Plus Creators) |
+| For | Everyone (no Tableau Studio needed) | Users of Tableau Studio and the Tableau Agent (see the requirements below) |
 | Generative AI | Not used (nothing is sent anywhere) | Uses the Tableau Agent's AI (twbdoc itself does not) |
 | Contents | `generate_doc.bat` (documentation), `live_ci.bat` (Live CI) | Standalone + `install_skill.bat` (Tableau Agent skill) |
 | Live CI | Watches saved files (and unsaved edits when Tableau Studio is available) | Same, plus a side pane in Tableau Studio |
@@ -28,6 +28,29 @@ both; the only difference is the Tableau Agent integration.
 If unsure, use the standalone edition. With the Agent edition, the skill passes workbook
 content (formulas, field names and so on) to Tableau's generative AI through the Tableau
 Agent. **Check that your organisation allows the Tableau Agent before using it.**
+
+### Requirements for the Agent edition
+
+According to Tableau's help ([Use Tableau Agent for Tableau Studio](https://help.tableau.com/current/pro/desktop/en-us/tableau-studio-agent.htm)), the Tableau
+Agent in Tableau Studio needs:
+
+- Tableau Desktop 2026.3.1 or later, with Tableau Studio active
+- A site to sign in to: Tableau Cloud (Tableau+, Tableau Cloud+ or a new site trial), or Tableau
+  Server+ 2026.3 or later, with a Creator site role or higher
+- The "Tableau Agent in Authoring" setting (for Tableau Studio) turned on under AI in Tableau
+  by a site administrator
+- Accepting the Anthropic EULA on first use
+
+How data sent to the generative AI is handled ([AI in Tableau data](https://help.tableau.com/current/tableau/en-us/tableau_gai_data.htm),
+[AI in Tableau and Trust](https://help.tableau.com/current/tableau/en-us/tableau_gai_einstein_trust.htm)):
+
+- The Tableau Agent sends the chat, data source metadata (including formulas), workbook content
+  and tool results to the model. **The twbdoc output that a skill runs (formulas, field names,
+  findings) goes as a tool result too.** twbdoc itself never sends anything out.
+- On Tableau Cloud, the Einstein Trust Layer masks personal data, and the LLM provider neither
+  keeps the data nor trains on it.
+- On Tableau Server, requests go directly to the LLM your organisation connected, outside the
+  Einstein Trust Layer, under your organisation's agreement with the provider.
 
 ## Requirements
 
@@ -145,7 +168,7 @@ If it still fails (exit code `4`), `.pyc` or `.dll` files may also be encrypted.
 findings up to date on a local dashboard at http://127.0.0.1:8765/. It follows edits made
 by people and by the Tableau Agent alike. Turn on **Help > Settings & Performance >
 External Client API Access** and restart Tableau first, then double-click `live_ci.bat`.
-If Tableau Studio is not reachable (no Tableau Plus license, or the API is off), `live_ci.bat`
+If Tableau Studio is not reachable (Tableau Studio is not available, or the API is off), `live_ci.bat`
 asks you to choose a saved workbook and watches that file instead, updating each time you
 save. You can also drop a `.twbx` / `.twb` on `live_ci.bat`. `python -m twbdoc studio-status`
 reports whether Tableau Studio is reachable (exit code 0, or 6 if not).
