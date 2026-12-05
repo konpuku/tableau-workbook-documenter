@@ -182,7 +182,8 @@ The dashboard shows findings (with a "New" badge for ones the last edit introduc
 a change history (fields, sheets and dashboards added, removed or changed; findings
 new or resolved) and the latest documentation. Files are written to `<name>.twbdoc/`
 next to the workbook (`spec.md`, `spec.html`, `findings.json`, `history.jsonl`), so the
-spec can be versioned in Git alongside the workbook. Access is read-only and local only.
+spec can be versioned in Git alongside the workbook. Access is local only, and the workbook
+changes only when you press Apply in the **Edit** tab (below).
 Each finding has a "Copy request" button that copies a request to paste into the Tableau
 Agent chat. Below 600px wide (the side pane, or a narrow browser window) the counts fit on
 one line, findings show as cards and the documentation opens in the browser.
@@ -191,7 +192,25 @@ Agent edition: `install_skill.bat` also registers a workspace extension in
 `Documents\My Tableau Repository\Packages`. Open **twbdoc Live CI** from the **Extensions**
 menu in Tableau Studio to see the dashboard in a side pane while `live_ci.bat` runs (port
 8765; while it is stopped the pane explains how to start it). The pane only displays the
-dashboard and never changes the workbook.
+dashboard (including the **Edit** tab).
+
+**Edit: fix calculated fields in place.** While connected to Tableau Studio, the **Edit** tab (or
+"Fix in Edit" on duplicate-formula and uncommented-formula findings) changes the open workbook:
+
+- **Merge duplicate calculated fields**: fields with the same formula in the same data source become
+  one. Choose the one to keep (the catalog's certified name is suggested, otherwise the most used one);
+  worksheets and formulas that use the other move to it, and the other is deleted. Fields whose data
+  type, role or table calculation settings differ, or that are both used on one worksheet, are not merged.
+- **Formula comments**: write an explanation as `//` comments at the top of the formula (replacing the
+  current top comment). You type the text; a description in `notes.json` (written by a person, or a
+  twbdoc-explain draft you approved) is offered as the starting text. twbdoc never writes the text itself.
+
+Every edit is **previewed** first (formulas before and after, worksheets and fields that move) and is
+written only when you press **Apply**. The workbook is fetched again just before writing and the edit
+stops if it changed after the preview; Tableau's validation (`document:validate`) must pass; the workbook
+is not saved. Right afterwards **Undo** (the same as Edit > Undo in Tableau) reverts it. Editing is off
+while watching a saved file. Write requests must carry the token embedded in the page and come from
+the same origin, so other sites cannot send them.
 
 `python -m twbdoc check` runs the same rules for CI pipelines:
 

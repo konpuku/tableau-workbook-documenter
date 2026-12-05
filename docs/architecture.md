@@ -92,7 +92,8 @@ app/
 │   ├── catalog.py          # 意味の台帳 (twbdoc-catalog.json) の読み書き・検証・結合・式の正規化
 │   ├── promotion.py        # 計算の分類 (行レベル・集計・LOD・表計算) と昇格できるかの判定
 │   ├── semantic.py         # 認定済み指標をセマンティックレイヤー (dbt) の定義に書き出す
-│   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー
+│   ├── edits.py            # 計算フィールドの編集 (重複の統合・式の解説コメント) の XML の書き換え
+│   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー、編集 (editor.py)
 │   ├── sampler.py          # サンプル値 (hyper / csv / xlsx)
 │   ├── theme.py            # 画面の見た目 (デジタル庁デザインシステムのデザイントークン)
 │   └── i18n.py             # 日英の訳語
@@ -145,8 +146,36 @@ sequenceDiagram
 - 取得は 2 段階です。軽い `/v0/workbook` は毎回、重い XML は構成が変わったときと一定間隔ごとに取ります (計算式の編集はシート一覧に出ないため)。
 - 解析できない途中状態でも、前回の結果を残します。
 - `notes.json` と台帳は更新時刻を見ていて、変わればワークブックが同じでも作り直します。
-- サーバーは `127.0.0.1` だけで待ち受け、読み取り専用です。保存済みのワークブックなら `<名前>.twbdoc/` に `spec.md`・`spec.html`・`findings.json`・`history.jsonl` を書きます。
+- サーバーは `127.0.0.1` だけで待ち受けます。書き込むのは **編集** (4.3.1) で人が適用を押したときだけです。保存済みのワークブックなら `<名前>.twbdoc/` に `spec.md`・`spec.html`・`findings.json`・`history.jsonl` を書きます。
 - Studio がなければ、保存済みファイルの更新時刻を監視する方式に切り替えます。
+
+#### 4.3.1 編集 (重複の統合・式の解説コメント)
+
+```mermaid
+sequenceDiagram
+    participant W as ブラウザ / パネル
+    participant E as live/editor.py
+    participant X as edits.py
+    participant S as Tableau Studio
+    W->>E: POST /api/edit/preview
+    E->>S: GET /v0/workbook/document
+    E->>X: set_comment / merge (XML を書き換える)
+    E-->>W: 変更前後の要約 (まだ書き込まない)
+    W->>E: POST /api/edit/apply (人が適用を押す)
+    E->>S: GET document (プレビュー時と同じか確かめる)
+    E->>S: POST /v0/workbook/document:validate
+    E->>S: POST /v0/workbook/document
+    W->>E: POST /api/edit/undo (任意)
+    E->>S: POST /v0/workbook:undo
+```
+
+- External Client API には計算フィールド専用の編集がないため、ワークブックの XML を書き換えて適用します。
+  書き換えは `edits.py` の決定的な関数だけで行い、文章は作りません (コメントの文面は人の入力か `notes.json`)。
+- 統合は、データソースの定義とワークシートの写しから消す方を取り除き、残りの参照 (式・column-instance・
+  シェルフ・フィルターなど) の内部名を付け替えます。データ型・役割・表計算の設定が違うもの、同じワークシートで
+  両方を使っているもの、内部名がほかのデータソースと重なるものは統合しません。
+- 書き込みの要求は Host・JSON の Content-Type・Origin・画面に埋め込んだトークンを確かめます。
+- 元に戻すは、適用のあとにワークブックが変わっていないときだけ受け付けます。
 
 ### 4.4 Tableau Agent スキル (Agent 版)
 

@@ -304,6 +304,14 @@ class LiveRunner:
                 self.changed.wait(remaining)
             return self.state.version
 
+    def last_snapshot(self) -> Snapshot | None:
+        """最後に解析したワークブック (編集の候補を作るため)。"""
+        return self._last_snap
+
+    def current_catalog(self):
+        """最後に読んだ台帳 (無ければ None)。"""
+        return self._catalog
+
     def snapshot_state(self) -> dict:
         with self.changed:
             return self.state.to_dict()
