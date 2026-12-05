@@ -6,12 +6,15 @@ Studio は起動ごとに発見ファイル
 に baseUrl と Bearer トークンを書き出す。これを読んでローカル REST を呼ぶ。
 (ヘルプ > 設定とパフォーマンス > External Client API Access を有効化して再起動が必要)
 
-使うエンドポイント (すべて読み取り専用):
-    GET /v0/health               生存確認 (認証不要)
-    GET /v0/workbook             開いているワークブックのメタ情報とシート一覧
-    GET /v0/workbook/document    ワークブック全体の XML (未保存の変更を含む)
-    GET /v0/workbook/diagnostics ワークシートの無効フィールド診断
-    GET /v0/operations/{id}      202 応答時の非同期ポーリング
+使うエンドポイント:
+    GET  /v0/health                      生存確認 (認証不要)
+    GET  /v0/workbook                    開いているワークブックのメタ情報とシート一覧
+    GET  /v0/workbook/document           ワークブック全体の XML (未保存の変更を含む)
+    GET  /v0/workbook/diagnostics        ワークシートの無効フィールド診断
+    GET  /v0/operations/{id}             202 応答時の非同期ポーリング
+    POST /v0/workbook/document:validate  XML の検査 (適用しない)
+    POST /v0/workbook/document           XML の適用 (Live CI の編集で、人が確認したときだけ)
+    POST /v0/workbook:undo               元に戻す (Tableau の [編集] > [元に戻す] と同じ)
 
 標準ライブラリ (urllib) のみ。トークンはログ・例外メッセージに含めない。
 """
@@ -110,7 +113,7 @@ def _is_local(url: str) -> bool:
 
 
 class StudioClient:
-    """1 つの Studio インスタンスへの読み取り専用クライアント。"""
+    """1 つの Studio インスタンスへのクライアント。書き込みは Live CI の編集 (live/editor.py) だけが使う。"""
 
     def __init__(
         self,
@@ -149,7 +152,27 @@ class StudioClient:
             return document.encode("utf-8")
         return body
 
+    def validate_document(self, xml: bytes) -> dict:
+        """XML を適用せずに検査する。{"isValid": bool, "issues": [...]}"""
+        return self._post("/v0/workbook/document:validate", xml, "application/xml")
+
+    def apply_document(self, xml: bytes) -> dict:
+        """開いているワークブックを XML で置き換える (Tableau の元に戻すで戻せる)。"""
+        return self._post("/v0/workbook/document", xml, "application/xml")
+
+    def undo(self) -> dict:
+        return self._post("/v0/workbook:undo", b"", "application/json")
+
     # --- 内部 ---------------------------------------------------------------
+
+    def _post(self, path: str, body: bytes, content_type: str) -> dict:
+        status, headers, data = self._request(path, method="POST", body=body, content_type=content_type)
+        if status == 202:
+            return self._await_operation(headers, data).get("result") or {}
+        try:
+            return json.loads(data.decode("utf-8") or "{}")
+        except ValueError:
+            return {}
 
     def _get_json(self, path: str) -> dict:
         status, headers, body = self._request(path)
@@ -194,13 +217,20 @@ class StudioClient:
         return operation
 
     def _request(
-        self, path: str, auth: bool = True
+        self,
+        path: str,
+        auth: bool = True,
+        method: str = "GET",
+        body: bytes | None = None,
+        content_type: str = "",
     ) -> tuple[int, dict[str, str], bytes]:
         url = urllib.parse.urljoin(self.instance.base_url + "/", path.lstrip("/"))
         if not _is_local(url):
             raise StudioError("refusing to call a non-local URL")
-        request = urllib.request.Request(url, method="GET")
+        request = urllib.request.Request(url, data=body, method=method)
         request.add_header("User-Agent", USER_AGENT)
+        if content_type:
+            request.add_header("Content-Type", content_type)
         if auth:
             request.add_header("Authorization", f"Bearer {self.instance.token}")
         # localhost 呼び出しにプロキシを使わない
@@ -230,7 +260,8 @@ def _problem_detail(error: urllib.error.HTTPError) -> str:
         data = json.loads(error.read().decode("utf-8"))
     except (ValueError, OSError):
         return ""
-    return str(data.get("code") or data.get("title") or "")
+    parts = [str(data.get(key)) for key in ("code", "tableauErrorCode", "detail") if data.get(key)]
+    return " ".join(parts) or str(data.get("title") or "")
 
 
 def connect(

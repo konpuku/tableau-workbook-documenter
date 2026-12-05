@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>twbdoc Live CI</title>
+<meta name="twbdoc-token" content="__TWBDOC_TOKEN__">
 <style>
 /*twbdoc-theme*/
 /* 色はデジタル庁デザインシステムのトークン (サーバーが上の行に :root を差し込む) */
@@ -73,6 +74,33 @@ td .copy { margin-top: 4px; }
 .fcard details { margin-top: 4px; font-size: 12px; color: var(--muted); }
 .fcard summary { cursor: pointer; }
 .speclink { display: none; padding: 16px; line-height: 2; }
+/* 編集 */
+.edit-sec { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.edit-sec:last-child { border-bottom: none; }
+.edit-sec h2 { font-size: 15px; margin: 0 0 4px; color: var(--color-neutral-solid-gray-900); }
+.edit-sec > p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.group, .calc { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+.group label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; overflow-wrap: anywhere; }
+.group .use { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.calc .name { font-weight: 600; overflow-wrap: anywhere; }
+.calc pre, .preview pre { margin: 4px 0; padding: 6px 8px; background: var(--bg); border-radius: 4px;
+  white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--font-family-mono); }
+.calc textarea { width: 100%; min-height: 72px; font: 14px/1.5 var(--font-family-sans); padding: 6px 8px;
+  border: 1px solid var(--color-neutral-solid-gray-600); border-radius: 4px; }
+.note { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.btn { font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--panel); color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--color-neutral-white); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.blocked { color: var(--warning); font-size: 13px; margin-top: 4px; }
+.preview { border: 2px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin: 12px 16px; background: var(--info-bg); }
+.preview h2 { font-size: 15px; margin: 0 0 6px; }
+.preview ul { margin: 4px 0; padding-left: 20px; }
+.notice { margin: 12px 16px; padding: 8px 12px; border-radius: 8px; background: var(--info-bg); }
+.notice.ok { background: var(--color-primitive-green-50); }
+.notice.err { background: var(--error-bg); color: var(--error); }
+.filter-input { width: 100%; max-width: 360px; font: inherit; padding: 4px 8px; border: 1px solid var(--color-neutral-solid-gray-600); border-radius: 4px; }
 /* 狭い表示 (Tableau Studio の拡張機能パネル、幅 600px 未満のブラウザ) */
 html.narrow header { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
 html.narrow header h1 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
@@ -109,6 +137,7 @@ html.narrow #spec { display: none; }
     <button class="active" data-tab="findings" data-i18n="findings"></button>
     <button data-tab="history" data-i18n="history"></button>
     <button data-tab="spec" data-i18n="spec"></button>
+    <button data-tab="edit" data-i18n="edit"></button>
   </div>
   <section id="tab-findings" class="panel table-wrap"></section>
   <section id="tab-history" class="panel" hidden></section>
@@ -119,6 +148,7 @@ html.narrow #spec { display: none; }
     </div>
     <iframe id="spec" title="spec"></iframe>
   </section>
+  <section id="tab-edit" class="panel" hidden></section>
 </main>
 <script>
 (function () {
@@ -135,7 +165,18 @@ html.narrow #spec { display: none; }
       catalogPrompt: "twbdoc-ci スキルで、台帳 (twbdoc-catalog.json) の定義に合わせて次の指摘を直してください。台帳そのものは変更しないでください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
       catalog: "台帳 {n} 件 (認定 {c})",
       kinds: { added: "追加", removed: "削除", changed: "変更" },
-      cats: { calc: "計算フィールド", parameter: "パラメーター", worksheet: "ワークシート", dashboard: "ダッシュボード", datasource: "データソース", action: "アクション" } },
+      cats: { calc: "計算フィールド", parameter: "パラメーター", worksheet: "ワークシート", dashboard: "ダッシュボード", datasource: "データソース", action: "アクション" },
+      edit: "編集", fixHere: "編集で直す", editOff: "編集できません: ", undoL: "直前の編集: ", undo: "元に戻す",
+      dupTitle: "重複した計算フィールドの統合", dupLead: "式が同じ計算フィールドを 1 つにまとめます。残す方を選んでください。もう一方への参照は残す方に付け替え、もう一方は削除します。",
+      noDup: "式が同じ計算フィールドはありません。", use: "シート {s}・計算 {c}", suggested: " (おすすめ)", preview: "プレビュー",
+      cmtTitle: "式の解説コメント", cmtLead: "計算式の先頭に // のコメントで解説を書きます。文面は入力してください。notes.json に説明があれば初期値にします。",
+      noCalc: "計算フィールドはありません。", filterPh: "名前や式で絞り込む", current: "今のコメント", noneC: "なし", write: "コメントを書く",
+      noteL: "notes.json の説明 ({src})", noteStale: " — 式が変わったあとの説明です", src: { human: "人が記述", ai: "AI の下書きを承認" },
+      pvComment: "コメントの変更", pvMerge: "計算フィールドの統合", before: "変更前", after: "変更後",
+      keepL: "残す: ", dropL: "削除する: ", sheetsL: "付け替えるワークシート: ", calcsL: "付け替える計算フィールド: ", refsL: "付け替える参照: {n} か所", nothing: "なし",
+      pvWarn: "適用すると、Tableau で開いているワークブックが書き換わります (保存はしません)。直後なら [元に戻す] か、Tableau の [編集] > [元に戻す] で戻せます。",
+      apply: "適用", cancel: "やめる", applied: "適用しました: ", undone: "元に戻しました。", undoneDiff: "元に戻しましたが、内容が適用前と一致しません。Tableau の画面で確かめてください。",
+      working: "処理しています…" },
     en: { error: "Errors", warning: "Warnings", info: "Info", findings: "Findings", history: "Changes", spec: "Documentation",
       unsaved: "Unsaved changes", connected: "Connected", disconnected: "Disconnected", updated: "Updated ",
       severity: "Severity", rule: "Rule", target: "Target", message: "Message", none: "No findings 🎉",
@@ -147,9 +188,23 @@ html.narrow #spec { display: none; }
       catalogPrompt: "Use the twbdoc-ci skill to fix this finding so that it follows the catalog (twbdoc-catalog.json). Do not change the catalog itself.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
       catalog: "Catalog: {n} entries ({c} certified)",
       kinds: { added: "Added", removed: "Removed", changed: "Changed" },
-      cats: { calc: "Calculated field", parameter: "Parameter", worksheet: "Worksheet", dashboard: "Dashboard", datasource: "Data source", action: "Action" } }
+      cats: { calc: "Calculated field", parameter: "Parameter", worksheet: "Worksheet", dashboard: "Dashboard", datasource: "Data source", action: "Action" },
+      edit: "Edit", fixHere: "Fix in Edit", editOff: "Editing is not available: ", undoL: "Last edit: ", undo: "Undo",
+      dupTitle: "Merge duplicate calculated fields", dupLead: "Merge calculated fields that have the same formula. Choose the one to keep; references to the other move to it, and the other is deleted.",
+      noDup: "No calculated fields share a formula.", use: "{s} sheets · {c} calcs", suggested: " (suggested)", preview: "Preview",
+      cmtTitle: "Formula comments", cmtLead: "Write an explanation as // comments at the top of the formula. Type the text; a description in notes.json is offered as the starting text.",
+      noCalc: "No calculated fields.", filterPh: "Filter by name or formula", current: "Current comment", noneC: "none", write: "Write comment",
+      noteL: "Description in notes.json ({src})", noteStale: " — written before the formula changed", src: { human: "written by a person", ai: "AI draft, approved" },
+      pvComment: "Change the comment", pvMerge: "Merge calculated fields", before: "Before", after: "After",
+      keepL: "Keep: ", dropL: "Delete: ", sheetsL: "Worksheets moved: ", calcsL: "Calculated fields updated: ", refsL: "References moved: {n}", nothing: "none",
+      pvWarn: "Applying changes the workbook open in Tableau (it is not saved). Right afterwards you can use Undo here or Edit > Undo in Tableau.",
+      apply: "Apply", cancel: "Cancel", applied: "Applied: ", undone: "Undone.", undoneDiff: "Undone, but the workbook does not match its state before the edit. Check it in Tableau.",
+      working: "Working…" }
   };
   var L = I18N.ja, filter = null, lastVersion = -1, specVersion = -1, currentTab = "findings", state = null;
+  var TOKEN = (document.querySelector('meta[name="twbdoc-token"]') || {}).content || "";
+  var EDIT_RULES = { "duplicate-formula": 1, "uncommented-complex-calc": 1, "comment-coverage": 1 };
+  var editData = null, preview = null, notice = null, openCalc = null, calcFilter = "", busy = false, drafts = {};
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -194,7 +249,13 @@ html.narrow #spec { display: none; }
   function copyButton(f) {
     var btn = el("button", { class: "copy", type: "button", text: L.copy, title: requestText(f) });
     btn.addEventListener("click", function () { copyText(requestText(f), btn, L.copy); });
-    return btn;
+    if (!EDIT_RULES[f.rule]) return btn;
+    var fix = el("button", { class: "copy", type: "button", text: L.fixHere });
+    fix.addEventListener("click", function () {
+      if (f.rule === "uncommented-complex-calc") calcFilter = f.target;
+      showTab("edit");
+    });
+    return el("span", { class: "row", style: "margin-top:0" }, [btn, fix]);
   }
 
   function isNarrow() { return document.documentElement.classList.contains("narrow"); }
@@ -268,6 +329,161 @@ html.narrow #spec { display: none; }
     });
   }
 
+  // --- 編集 (プレビュー → 適用 → 元に戻す) ---------------------------------------
+  function post(path, body) {
+    return fetch(path, { method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-Twbdoc-Token": TOKEN },
+      body: JSON.stringify(body || {}) }).then(function (r) {
+      return r.json().then(function (data) {
+        if (!r.ok || data.ok === false) throw new Error(data.error || ("HTTP " + r.status));
+        return data;
+      });
+    });
+  }
+  function loadEdit() {
+    if (currentTab !== "edit") return;
+    fetch("/api/edit", { cache: "no-store" }).then(function (r) { return r.json(); })
+      .then(function (d) { editData = d; renderEdit(); }).catch(function () {});
+  }
+  function run(promise, onOk) {
+    busy = true; notice = { kind: "", text: L.working }; renderEdit();
+    promise.then(function (d) { busy = false; onOk(d); renderEdit(); loadEdit(); })
+      .catch(function (e) { busy = false; notice = { kind: "err", text: e.message }; renderEdit(); });
+  }
+  function startPreview(request) {
+    run(post("/api/edit/preview", request), function (d) { preview = d; notice = null; });
+  }
+  function button(text, cls, onClick) {
+    var b = el("button", { class: "btn " + (cls || ""), type: "button", text: text });
+    b.disabled = busy; b.addEventListener("click", onClick); return b;
+  }
+  function names(list) { return list && list.length ? list.join(", ") : L.nothing; }
+
+  function renderPreview(host) {
+    var s = preview.summary, box = el("div", { class: "preview", role: "region", "aria-label": L.preview });
+    if (s.kind === "comment") {
+      box.appendChild(el("h2", { text: L.pvComment + ": " + s.target }));
+      box.appendChild(el("div", { class: "note", text: L.before }));
+      box.appendChild(el("pre", { text: s.before }));
+      box.appendChild(el("div", { class: "note", text: L.after }));
+      box.appendChild(el("pre", { text: s.after }));
+    } else {
+      box.appendChild(el("h2", { text: L.pvMerge }));
+      box.appendChild(el("ul", {}, [
+        el("li", {}, [L.keepL, el("strong", { text: s.keep })]),
+        el("li", {}, [L.dropL, el("strong", { text: s.drop })]),
+        el("li", { text: L.sheetsL + names(s.sheets) }),
+        el("li", { text: L.calcsL + names(s.calcs) }),
+        el("li", { text: L.refsL.replace("{n}", s.references) })
+      ]));
+      box.appendChild(el("pre", { text: s.formula }));
+    }
+    box.appendChild(el("p", { text: L.pvWarn }));
+    box.appendChild(el("div", { class: "row" }, [
+      button(L.apply, "primary", function () {
+        var id = preview.id;
+        run(post("/api/edit/apply", { id: id }), function (d) {
+          preview = null; openCalc = null; drafts = {};
+          notice = { kind: "ok", text: L.applied + (d.summary.kind === "merge" ? d.summary.drop + " → " + d.summary.keep : d.summary.target) };
+        });
+      }),
+      button(L.cancel, "", function () { preview = null; notice = null; post("/api/edit/cancel"); renderEdit(); })
+    ]));
+    host.appendChild(box);
+  }
+
+  function renderGroups(host, d) {
+    var sec = el("div", { class: "edit-sec" }, [el("h2", { text: L.dupTitle }), el("p", { text: L.dupLead })]);
+    if (!d.duplicates.length) sec.appendChild(el("div", { class: "muted", text: L.noDup }));
+    d.duplicates.forEach(function (g, gi) {
+      var box = el("div", { class: "group" }, [el("div", { class: "note", text: g.datasource_caption })]);
+      g.members.forEach(function (m) {
+        var radio = el("input", { type: "radio", name: "keep-" + gi, value: m.name });
+        radio.checked = m.name === g.suggested_keep; radio.disabled = !!g.blocked || !d.enabled;
+        box.appendChild(el("label", {}, [radio, el("strong", { text: m.caption + (m.name === g.suggested_keep ? L.suggested : "") }),
+          el("span", { class: "use", text: L.use.replace("{s}", m.sheets.length).replace("{c}", m.referenced_by.length) })]));
+      });
+      box.appendChild(el("pre", { text: g.members[0].formula }));
+      if (g.blocked) box.appendChild(el("div", { class: "blocked", text: g.blocked }));
+      else box.appendChild(el("div", { class: "row" }, [button(L.preview, "", function () {
+        // 3 つ以上あるときは 1 つずつ統合する (適用のあと、残りがまた候補に出る)
+        var keep = box.querySelector("input:checked").value;
+        var drop = g.members.filter(function (m) { return m.name !== keep; })[0];
+        startPreview({ kind: "merge", datasource: g.datasource, keep: keep, drop: drop.name });
+      })]));
+      if (!d.enabled) box.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      sec.appendChild(box);
+    });
+    host.appendChild(sec);
+  }
+
+  function renderCalcs(host, d) {
+    var sec = el("div", { class: "edit-sec" }, [el("h2", { text: L.cmtTitle }), el("p", { text: L.cmtLead })]);
+    var input = el("input", { class: "filter-input", type: "search", placeholder: L.filterPh, "aria-label": L.filterPh });
+    input.value = calcFilter;
+    input.addEventListener("input", function () { calcFilter = input.value; renderEdit(); var i = document.querySelector(".filter-input"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } });
+    sec.appendChild(input);
+    var q = calcFilter.toLowerCase();
+    var calcs = d.calcs.filter(function (c) { return !q || (c.caption + "\n" + c.formula).toLowerCase().indexOf(q) >= 0; });
+    if (!calcs.length) sec.appendChild(el("div", { class: "muted", text: L.noCalc }));
+    calcs.forEach(function (c) {
+      var key = c.datasource + "|" + c.name;
+      var box = el("div", { class: "calc" }, [el("div", { class: "name", text: c.caption }),
+        el("div", { class: "note", text: L.current + ": " + (c.header_comment || L.noneC) })]);
+      if (openCalc === key) {
+        var area = el("textarea", { "aria-label": L.write + ": " + c.caption });
+        // 入力中の文面は、画面の更新 (Tableau での編集など) で消さない
+        area.value = key in drafts ? drafts[key] : (c.header_comment || (c.note ? c.note.description : ""));
+        area.addEventListener("input", function () { drafts[key] = area.value; });
+        if (c.note) box.appendChild(el("div", { class: "note", text: L.noteL.replace("{src}", L.src[c.note.source] || c.note.source) + (c.note.stale ? L.noteStale : "") }));
+        box.appendChild(area);
+        box.appendChild(el("pre", { text: c.formula }));
+        box.appendChild(el("div", { class: "row" }, [
+          button(L.preview, "primary", function () { startPreview({ kind: "comment", datasource: c.datasource, name: c.name, comment: area.value }); }),
+          button(L.cancel, "", function () { openCalc = null; delete drafts[key]; renderEdit(); })
+        ]));
+      } else {
+        var w = button(L.write, "", function () { openCalc = key; preview = null; renderEdit(); });
+        w.disabled = busy || !d.enabled;
+        box.appendChild(el("div", { class: "row" }, [w]));
+      }
+      sec.appendChild(box);
+    });
+    host.appendChild(sec);
+  }
+
+  function renderEdit() {
+    var host = document.getElementById("tab-edit");
+    if (currentTab !== "edit") return;
+    // 入力中の欄のフォーカスとカーソル位置を、描き直したあとも保つ
+    var active = document.activeElement, caret = null;
+    if (active && active.tagName === "TEXTAREA" && host.contains(active)) caret = active.selectionStart;
+    clear(host);
+    try { drawEdit(host); } finally {
+      var area = caret === null ? null : host.querySelector("textarea");
+      if (area) { area.focus(); area.setSelectionRange(caret, caret); }
+    }
+  }
+
+  function drawEdit(host) {
+    var d = editData;
+    if (!d) { host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
+    if (!d.enabled) host.appendChild(el("div", { class: "notice err", text: L.editOff + d.reason }));
+    if (notice) host.appendChild(el("div", { class: "notice " + notice.kind, role: "status", text: notice.text }));
+    if (d.undo && !preview) {
+      var u = d.undo;
+      host.appendChild(el("div", { class: "notice row" }, [
+        el("span", { text: L.undoL + (u.kind === "merge" ? u.drop + " → " + u.keep : u.target) }),
+        button(L.undo, "", function () {
+          run(post("/api/edit/undo"), function (r) { notice = { kind: r.restored ? "ok" : "err", text: r.restored ? L.undone : L.undoneDiff }; });
+        })
+      ]));
+    }
+    if (preview) renderPreview(host);
+    renderGroups(host, d);
+    renderCalcs(host, d);
+  }
+
   function renderHeader() {
     var st = state.status || {};
     document.getElementById("dot").className = "dot " + (st.connected ? "on" : "off");
@@ -295,7 +511,7 @@ html.narrow #spec { display: none; }
     document.getElementById("spec").src = "/spec.html?v=" + state.version;
   }
 
-  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); setHeaderHeight(); }
+  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); loadEdit(); setHeaderHeight(); }
 
   // 幅 600px 未満 (Studio のパネルなど) は狭い表示に切り替える
   var narrowQuery = window.matchMedia ? window.matchMedia("(max-width: 599px)") : null;
@@ -326,13 +542,15 @@ html.narrow #spec { display: none; }
       if (state) renderFindings();
     });
   });
+  function showTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-tab") === tab); });
+    ["findings", "history", "spec", "edit"].forEach(function (t) { document.getElementById("tab-" + t).hidden = t !== currentTab; });
+    if (state) refreshSpec();
+    if (tab === "edit") { renderEdit(); loadEdit(); }
+  }
   document.querySelectorAll(".tabs button").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      currentTab = btn.getAttribute("data-tab");
-      document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("active", b === btn); });
-      ["findings", "history", "spec"].forEach(function (t) { document.getElementById("tab-" + t).hidden = t !== currentTab; });
-      if (state) refreshSpec();
-    });
+    btn.addEventListener("click", function () { showTab(btn.getAttribute("data-tab")); });
   });
 
   document.getElementById("spec-copy").addEventListener("click", function () {

@@ -92,7 +92,8 @@ app/
 │   ├── catalog.py          # catalog (twbdoc-catalog.json): read, validate, merge, normalise formulas
 │   ├── promotion.py        # classify calculations (row, aggregate, LOD, table calc) and whether they can be promoted
 │   ├── semantic.py         # export certified metrics to a semantic layer definition (dbt)
-│   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server
+│   ├── edits.py            # XML rewrites for editing calculated fields (merge duplicates, formula comments)
+│   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server, editing (editor.py)
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
 │   ├── theme.py            # look and feel (Digital Agency Design System tokens)
 │   └── i18n.py             # Japanese and English wording
@@ -153,9 +154,23 @@ sequenceDiagram
 - If the workbook cannot be parsed mid-edit, the previous results stay.
 - `notes.json` and the catalog are watched by modification time; a change re-renders even when
   the workbook is the same.
-- The server listens on `127.0.0.1` only and is read-only. For a saved workbook it writes
+- The server listens on `127.0.0.1` only. It writes to the workbook only when a person presses Apply in **Edit** (4.3.1). For a saved workbook it writes
   `spec.md`, `spec.html`, `findings.json` and `history.jsonl` to `<name>.twbdoc/`.
 - Without Studio it falls back to watching the saved file's modification time.
+
+#### 4.3.1 Editing (merging duplicates, formula comments)
+
+- The External Client API has no calculated-field editing, so `live/editor.py` rewrites the workbook XML
+  with the deterministic functions in `edits.py` and applies it. No text is generated: comments come from
+  the user's input or `notes.json`.
+- Flow: preview (`GET /v0/workbook/document`, rewrite, show before/after, nothing written) → apply when the
+  person presses Apply (fetch again and stop if it changed, `POST /v0/workbook/document:validate`, then
+  `POST /v0/workbook/document`) → optional undo (`POST /v0/workbook:undo`, only if nothing changed since).
+- A merge removes the dropped field from the data source and the worksheet copies, then renames its
+  internal name in every remaining reference (formulas, column instances, shelves, filters and so on).
+  Fields with different data types, roles or table calculation settings, fields used together on one
+  worksheet, and internal names shared with another data source are not merged.
+- Write requests are checked for the Host, a JSON Content-Type, the Origin and the token embedded in the page.
 
 ### 4.4 Tableau Agent skills (Agent edition)
 

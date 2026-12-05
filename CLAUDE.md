@@ -54,6 +54,7 @@ app/twbdoc/
 ├── catalog.py        # 意味の台帳 (twbdoc-catalog.json) の読み書き・結合
 ├── promotion.py      # 計算の分類と、セマンティックレイヤーへ昇格できるかの判定
 ├── semantic.py       # 認定済み指標のセマンティックレイヤー (dbt) への書き出し
+├── edits.py          # 計算フィールドの編集 (重複の統合・式の解説コメント) の XML の書き換え
 ├── theme.py          # 画面の見た目 (デジタル庁デザインシステムのデザイントークン)
 ├── parsers/          # XML → モデル (章ごとに分割)
 └── renderers/        # モデル → Markdown / HTML (章ごとに分割)
