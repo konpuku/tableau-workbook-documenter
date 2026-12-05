@@ -17,11 +17,18 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from ..theme import theme_css
 from .runner import LiveRunner
 
 ASSET_PATH = Path(__file__).resolve().parents[1] / "assets" / "live.html"
 SSE_HEARTBEAT_SECONDS = 15.0
 _ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+_THEME_MARK = b"/*twbdoc-theme*/"
+
+
+def dashboard_html() -> bytes:
+    """ダッシュボードの HTML に、デザイントークンの CSS を差し込んで返す。"""
+    return ASSET_PATH.read_bytes().replace(_THEME_MARK, theme_css().encode("utf-8"), 1)
 
 
 def make_handler(runner: LiveRunner) -> type[BaseHTTPRequestHandler]:
@@ -37,7 +44,7 @@ def make_handler(runner: LiveRunner) -> type[BaseHTTPRequestHandler]:
                 return
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
-                self._send(200, "text/html; charset=utf-8", ASSET_PATH.read_bytes())
+                self._send(200, "text/html; charset=utf-8", dashboard_html())
             elif path == "/api/state":
                 self._send_json(runner.snapshot_state())
             elif path == "/api/findings":

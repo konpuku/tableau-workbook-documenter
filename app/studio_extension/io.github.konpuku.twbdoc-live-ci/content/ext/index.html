@@ -9,13 +9,14 @@
   ワークブックには触れない。サーバーが止まっている間は起動方法を案内し、起動すると自動で表示する。
 -->
 <style>
-  html, body { margin: 0; height: 100%; font: 13px/1.6 "Segoe UI", "Yu Gothic UI", "Meiryo UI", sans-serif; }
+  /* 色と書体はデジタル庁デザインシステムのトークン (app/twbdoc/theme.py と同じ値。ライトテーマのみ) */
+  html, body { margin: 0; height: 100%; background: #ffffff; color: #333333;
+    font: 13px/1.6 "Noto Sans JP", "BIZ UDPGothic", "Yu Gothic UI", "Meiryo UI", "Meiryo", "Hiragino Sans", sans-serif; }
   iframe { border: 0; width: 100%; height: 100%; display: none; }
-  #wait { padding: 16px; color: #444; }
-  code { background: #f2f2f2; padding: 1px 4px; border-radius: 3px; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #14171c; } #wait { color: #c9d1d9; } code { background: #2c323c; }
-  }
+  #wait { padding: 16px; color: #333333; }
+  b { color: #1a1a1a; }
+  code { background: #f2f2f2; padding: 1px 4px; border-radius: 4px;
+    font-family: "Noto Sans Mono", "BIZ UDGothic", Consolas, "Cascadia Mono", monospace; }
 </style>
 </head>
 <body>

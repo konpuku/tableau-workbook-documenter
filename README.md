@@ -79,6 +79,11 @@ HTML 版はダブルクリックでブラウザ表示でき、VS Code などが�
 画像・目次ジャンプ・計算式ツールチップが動きます (mermaid.js 同梱、オフライン完結)。
 画像も HTML 内に埋め込み済みのため、HTML ファイル単体で共有できます。
 
+設計書・レイアウト図・Live CI の画面は、[デジタル庁デザインシステム](https://design.digital.go.jp/)
+の色・書体・フォーカス表示 (デザイントークン) で表示します (ライトテーマのみ)。
+書体は Noto Sans JP を優先し、入っていない PC では BIZ UDPゴシック・Yu Gothic UI・メイリオで
+表示します。Web フォントは読み込まないため、インターネット接続がなくても同じように表示できます。
+
 プレビュー画像はワークブック保存時に Tableau が埋め込むサムネイル (約 192px) です。
 サムネイルを持たないワークブック (保存時の設定による) では PNG なしで生成されます。
 レイアウト簡略図はどのワークブックでも twb の定義から生成されます。
@@ -543,8 +548,17 @@ python -m pytest tests/ --cov=twbdoc
 「URL に移動」/ Go to URL、「数値 (整数)」/ Number (whole))。
 設計書の記述と Tableau Desktop の画面表示が一致するため、対応付けが容易です。
 
+## ライセンス
+
+MIT License。[LICENSE](LICENSE) を参照してください。
+
+画面の色・書体の値は、デジタル庁デザインシステムのコードスニペット
+([design-system-example-components-html](https://github.com/digital-go-jp/design-system-example-components-html), MIT License, Copyright (c) 2025 デジタル庁) の
+デザイントークンを使っています (`app/twbdoc/theme.py`)。
+
 ## 参考
 
+- [デジタル庁デザインシステム](https://design.digital.go.jp/)
 - [Tableau Document Schemas (公式 XSD)](https://github.com/tableau/tableau-document-schemas)
 - [Tableau ヘルプ (日本語)](https://help.tableau.com/current/pro/desktop/ja-jp/default.htm)
 - [Tableau Help (English)](https://help.tableau.com/current/pro/desktop/en-us/default.htm)

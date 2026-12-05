@@ -5,21 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>twbdoc Live CI</title>
 <style>
+/*twbdoc-theme*/
+/* 色はデジタル庁デザインシステムのトークン (サーバーが上の行に :root を差し込む) */
 :root {
-  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2430; --muted: #5d6878; --line: #e1e5ea;
-  --error: #c62828; --error-bg: #fdecec; --warning: #a15c00; --warning-bg: #fff4e0;
-  --info: #1f5fa8; --info-bg: #e8f1fb; --ok: #2e7d32; --accent: #1f5fa8; --new: #6a1b9a;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171c; --panel: #1c2027; --text: #e6e9ee; --muted: #9aa4b2; --line: #2c323c;
-    --error: #ff7b7b; --error-bg: #3a1f22; --warning: #ffb74d; --warning-bg: #3a2c17;
-    --info: #7fb3ff; --info-bg: #1b2a3e; --ok: #81c784; --accent: #7fb3ff; --new: #ce93d8;
-  }
+  --bg: var(--color-neutral-solid-gray-50); --panel: var(--color-neutral-white);
+  --text: var(--color-neutral-solid-gray-800); --muted: var(--color-neutral-solid-gray-600);
+  --line: var(--color-neutral-solid-gray-200);
+  --error: var(--color-semantic-error-2); --error-bg: var(--color-primitive-red-50);
+  --warning: var(--color-semantic-warning-orange-2); --warning-bg: var(--color-primitive-orange-50);
+  --info: var(--color-key-900); --info-bg: var(--color-key-50);
+  --ok: var(--color-semantic-success-2); --accent: var(--color-key-900);
+  --new: var(--color-primitive-purple-900);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
-  font: 14px/1.5 "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+  font: 14px/1.6 var(--font-family-sans); }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px;
   background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
 header h1 { font-size: 16px; margin: 0; }
@@ -48,7 +48,7 @@ tr:last-child td { border-bottom: none; }
 .sev.error { color: var(--error); background: var(--error-bg); }
 .sev.warning { color: var(--warning); background: var(--warning-bg); }
 .sev.info { color: var(--info); background: var(--info-bg); }
-code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+code { font-family: var(--font-family-mono); font-size: 12px; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
 .event { padding: 10px 14px; border-bottom: 1px solid var(--line); }
@@ -57,7 +57,7 @@ code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
 .added { color: var(--ok); } .removed { color: var(--error); } .changed { color: var(--warning); }
 .resolved { color: var(--ok); }
 .banner { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: none; }
-iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0; background: #fff; }
+iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0; background: var(--panel); }
 .table-wrap { overflow-x: auto; }
 .copy { font: inherit; font-size: 12px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line);
   background: var(--panel); color: var(--accent); cursor: pointer; white-space: nowrap; }
@@ -73,7 +73,6 @@ td .copy { margin-top: 4px; }
 .fcard details { margin-top: 4px; font-size: 12px; color: var(--muted); }
 .fcard summary { cursor: pointer; }
 .speclink { display: none; padding: 16px; line-height: 2; }
-.speclink a { color: var(--accent); }
 /* 狭い表示 (Tableau Studio の拡張機能パネル、幅 600px 未満のブラウザ) */
 html.narrow header { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
 html.narrow header h1 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }

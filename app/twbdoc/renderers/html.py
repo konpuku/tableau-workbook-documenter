@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..i18n import JA, Translator
+from ..theme import FONT_SANS, color, theme_css
 from .anchors import gfm_slug
 
 _ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
@@ -32,33 +33,58 @@ MERMAID_MISSING_NOTE = (
 )
 
 _CSS = """
-body { font-family: 'Meiryo UI', 'Yu Gothic UI', 'Hiragino Sans', sans-serif;
-       color: #24292f; line-height: 1.6; margin: 0; background: #ffffff; }
+body { font-family: var(--font-family-sans); color: var(--color-neutral-solid-gray-800);
+       font-size: 1rem; line-height: 1.7; margin: 0; background: var(--color-neutral-white); }
 main { max-width: 1100px; margin: 0 auto; padding: 24px 32px 64px; }
-h1 { border-bottom: 2px solid #d0d7de; padding-bottom: 8px; }
-h2 { border-bottom: 1px solid #d0d7de; padding-bottom: 6px; margin-top: 40px; }
-h3 { margin-top: 28px; }
+h1, h2, h3, h4 { color: var(--color-neutral-solid-gray-900); line-height: 1.5; }
+h1 { font-size: 2rem; border-bottom: 2px solid var(--color-neutral-solid-gray-900);
+     padding-bottom: 8px; }
+h2 { font-size: 1.5rem; border-bottom: 1px solid var(--color-neutral-solid-gray-420);
+     padding-bottom: 6px; margin-top: 48px; }
+h3 { font-size: 1.25rem; margin-top: 32px; }
+h4 { font-size: 1.125rem; }
 table { border-collapse: collapse; margin: 12px 0; display: block;
-        max-width: 100%; overflow-x: auto; }
-th, td { border: 1px solid #d0d7de; padding: 5px 10px; text-align: left;
-         vertical-align: top; }
-th { background: #f6f8fa; }
-pre { background: #f6f8fa; padding: 12px; border-radius: 6px;
+        max-width: 100%; overflow-x: auto; font-size: 0.9375rem; line-height: 1.6; }
+th, td { border: 1px solid var(--color-neutral-solid-gray-420); padding: 6px 12px;
+         text-align: left; vertical-align: top; }
+th { background: var(--color-neutral-solid-gray-50); font-weight: 700;
+     color: var(--color-neutral-solid-gray-900); }
+pre { background: var(--color-neutral-solid-gray-50); padding: 12px 16px; border-radius: 8px;
       overflow-x: auto; }
-pre.mermaid { background: #ffffff; }
+pre.mermaid { background: var(--color-neutral-white);
+              border: 1px solid var(--color-neutral-solid-gray-100); }
 img { max-width: 100%; height: auto; }
-a { color: #0969da; text-decoration: none; }
-a:hover { text-decoration: underline; }
 ul { padding-left: 1.6em; }
 li { margin: 2px 0; }
-blockquote { margin: 12px 0; padding: 4px 14px; border-left: 4px solid #8250df;
-             background: #fbf8ff; }
+blockquote { margin: 16px 0; padding: 8px 16px; border-left: 4px solid var(--color-key-900);
+             background: var(--color-key-50); border-radius: 0 8px 8px 0; }
 blockquote p { margin: 6px 0; }
-.mermaidTooltip { position: absolute; background: #fff8dc;
-                  border: 1px solid #b8a86a; border-radius: 4px;
-                  padding: 6px 10px; font-size: 12px; max-width: 480px;
-                  pointer-events: none; z-index: 100; color: #24292f; }
+.mermaidTooltip { position: absolute; background: var(--color-neutral-white);
+                  border: 1px solid var(--color-neutral-solid-gray-420); border-radius: 8px;
+                  box-shadow: var(--elevation-1); padding: 8px 12px; font-size: 0.875rem;
+                  max-width: 480px; pointer-events: none; z-index: 100;
+                  color: var(--color-neutral-solid-gray-800); }
 """
+
+# Mermaid の図も同じ色と書体で描く (var() は使えないため値を渡す)
+# JavaScript の文字列 '...' に入れるため、書体名の引用符を外す
+_MERMAID_FONT = FONT_SANS.replace('"', "")
+
+_MERMAID_INIT = (
+    "mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'base', "
+    "themeVariables: { "
+    f"fontFamily: '{_MERMAID_FONT}', "
+    f"primaryColor: '{color('color-key-50')}', "
+    f"primaryBorderColor: '{color('color-key-900')}', "
+    f"primaryTextColor: '{color('color-neutral-solid-gray-900')}', "
+    f"secondaryColor: '{color('color-neutral-solid-gray-50')}', "
+    f"tertiaryColor: '{color('color-neutral-white')}', "
+    f"lineColor: '{color('color-neutral-solid-gray-600')}', "
+    f"textColor: '{color('color-neutral-solid-gray-800')}', "
+    f"clusterBkg: '{color('color-neutral-solid-gray-50')}', "
+    f"clusterBorder: '{color('color-neutral-solid-gray-420')}' "
+    "} });"
+)
 
 
 def render_html(
@@ -79,15 +105,14 @@ def render_html(
     else:
         scripts = (
             f"<script>{mermaid_js}</script>\n"
-            "<script>mermaid.initialize({ startOnLoad: true, "
-            "securityLevel: 'loose' });</script>\n"
+            f"<script>{_MERMAID_INIT}</script>\n"
         )
     return (
         "<!DOCTYPE html>\n"
         f'<html lang="{t.language}">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{_escape(title)}</title>\n"
-        f"<style>{_CSS}</style>\n"
+        f"<style>{theme_css()}{_CSS}</style>\n"
         "</head>\n<body>\n<main>\n"
         + body
         + "</main>\n"

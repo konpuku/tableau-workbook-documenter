@@ -16,6 +16,7 @@ structure, the data flows and the design rules. For usage, see the [README](../R
 | AI writes proposals | Anything AI writes carries `source: "ai"` and never overwrites what people wrote | Human judgement is protected and AI output stays identifiable |
 | Files are the source of truth | Settings, descriptions and the catalog are JSON files you can keep in Git | Diffs, reviews and history come for free |
 | Official Tableau terms | Japanese and English wording follows the Tableau help | Users read the same words as on screen |
+| Digital Agency Design System | Colours, typefaces and focus styles come only from the design tokens in `theme.py`; light theme only, no web fonts | Consistent readability and accessibility (contrast of 4.5:1 or more), and the same look offline |
 
 ## 2. Overview
 
@@ -93,6 +94,7 @@ app/
 │   ├── semantic.py         # export certified metrics to a semantic layer definition (dbt)
 │   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
+│   ├── theme.py            # look and feel (Digital Agency Design System tokens)
 │   └── i18n.py             # Japanese and English wording
 ├── skills/                 # Tableau Agent skills (Agent edition only)
 │   ├── twbdoc-ci/          # checks, fixes, questions, catalog lookups (entry point: scripts/run_ci.cmd)
@@ -239,6 +241,7 @@ flowchart LR
 | A documentation chapter | Parsing in `parsers/`, types in `model.py`, output in `renderers/`, wording in `i18n` |
 | A command for the skills | Add a subcommand in `commands.py` and route it in `skills/twbdoc-ci/scripts/twbdoc_ci.py` |
 | A catalog field | Change `CatalogEntry`, `parse_catalog` and `entry_to_dict` together and consider `SCHEMA_VERSION` |
+| Colours or typefaces | Never hard-code colours: use the tokens in `theme.py` (`var(--color-…)` in HTML, `color()` in SVG). Add missing tokens to `COLORS` from the DADS values. The Studio pane (`ext/index.html`) writes the values directly, so keep them equal to `theme.py` (a test checks this) |
 
 Add tests in `tests/` whenever behaviour changes. CI runs on ubuntu / windows × Python 3.10 / 3.12.
 
