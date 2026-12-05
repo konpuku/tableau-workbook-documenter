@@ -176,7 +176,9 @@ html.narrow #spec { display: none; }
       keepL: "残す: ", dropL: "削除する: ", sheetsL: "付け替えるワークシート: ", calcsL: "付け替える計算フィールド: ", refsL: "付け替える参照: {n} か所", nothing: "なし",
       pvWarn: "適用すると、Tableau で開いているワークブックが書き換わります (保存はしません)。直後なら [元に戻す] か、Tableau の [編集] > [元に戻す] で戻せます。",
       apply: "適用", cancel: "やめる", applied: "適用しました: ", undone: "元に戻しました。", undoneDiff: "元に戻しましたが、内容が適用前と一致しません。Tableau の画面で確かめてください。",
-      working: "処理しています…" },
+      working: "処理しています…",
+      staleServer: "Live CI のサーバーが更新前のまま動いているため、編集を使えません。Live CI (live_ci.bat や twbdoc watch) をいったん閉じて、起動し直してください。",
+      editLoadFail: "編集の候補を読み込めませんでした: " },
     en: { error: "Errors", warning: "Warnings", info: "Info", findings: "Findings", history: "Changes", spec: "Documentation",
       unsaved: "Unsaved changes", connected: "Connected", disconnected: "Disconnected", updated: "Updated ",
       severity: "Severity", rule: "Rule", target: "Target", message: "Message", none: "No findings 🎉",
@@ -199,12 +201,19 @@ html.narrow #spec { display: none; }
       keepL: "Keep: ", dropL: "Delete: ", sheetsL: "Worksheets moved: ", calcsL: "Calculated fields updated: ", refsL: "References moved: {n}", nothing: "none",
       pvWarn: "Applying changes the workbook open in Tableau (it is not saved). Right afterwards you can use Undo here or Edit > Undo in Tableau.",
       apply: "Apply", cancel: "Cancel", applied: "Applied: ", undone: "Undone.", undoneDiff: "Undone, but the workbook does not match its state before the edit. Check it in Tableau.",
-      working: "Working…" }
+      working: "Working…",
+      staleServer: "Editing is not available because the Live CI server is still running the version from before the update. Close Live CI (live_ci.bat or twbdoc watch) and start it again.",
+      editLoadFail: "Could not load the edit candidates: " }
   };
   var L = I18N.ja, filter = null, lastVersion = -1, specVersion = -1, currentTab = "findings", state = null;
   var TOKEN = (document.querySelector('meta[name="twbdoc-token"]') || {}).content || "";
   var EDIT_RULES = { "duplicate-formula": 1, "uncommented-complex-calc": 1, "comment-coverage": 1 };
   var editData = null, preview = null, notice = null, openCalc = null, calcFilter = "", busy = false, drafts = {};
+  // 編集の候補を読み込めなかった理由 (null なら読み込めている)
+  var editFail = null;
+  // サーバーがトークンを差し込んでいなければ、更新前のサーバーが新しい画面を配っている
+  // (差し込みの目印をそのまま書くと、ここも置き換えられてしまうため前半だけで判定する)
+  var STALE_TOKEN = /^__TWBDOC_TOKEN/.test(TOKEN);
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -342,9 +351,16 @@ html.narrow #spec { display: none; }
   }
   function loadEdit() {
     if (currentTab !== "edit") return;
-    fetch("/api/edit", { cache: "no-store" }).then(function (r) { return r.json(); })
-      .then(function (d) { editData = d; renderEdit(); }).catch(function () {});
+    if (STALE_TOKEN) { editFail = L.staleServer; renderEdit(); return; }
+    fetch("/api/edit", { cache: "no-store" }).then(function (r) {
+      // 更新前のサーバーには /api/edit が無い
+      if (r.status === 404) throw editError(L.staleServer);
+      if (!r.ok) throw editError(L.editLoadFail + "HTTP " + r.status);
+      return r.json();
+    }).then(function (d) { editData = d; editFail = null; renderEdit(); })
+      .catch(function (e) { editFail = e.twbdoc ? e.message : L.editLoadFail + e.message; renderEdit(); });
   }
+  function editError(text) { var e = new Error(text); e.twbdoc = true; return e; }
   function run(promise, onOk) {
     busy = true; notice = { kind: "", text: L.working }; renderEdit();
     promise.then(function (d) { busy = false; onOk(d); renderEdit(); loadEdit(); })
@@ -467,7 +483,8 @@ html.narrow #spec { display: none; }
 
   function drawEdit(host) {
     var d = editData;
-    if (!d) { host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
+    if (editFail) host.appendChild(el("div", { class: "notice err", role: "alert", text: editFail }));
+    if (!d) { if (!editFail) host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
     if (!d.enabled) host.appendChild(el("div", { class: "notice err", text: L.editOff + d.reason }));
     if (notice) host.appendChild(el("div", { class: "notice " + notice.kind, role: "status", text: notice.text }));
     if (d.undo && !preview) {

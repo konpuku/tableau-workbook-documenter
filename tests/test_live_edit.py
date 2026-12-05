@@ -11,6 +11,7 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -244,4 +245,27 @@ class TestServerWrites:
 
 
 def test_トークンの差し込み() -> None:
-    assert b'content="abc"' in dashboard_html("abc")
+    html = dashboard_html("abc")
+    assert b'content="abc"' in html
+    # 目印は 1 か所だけ置き換える。画面の判定 (STALE_TOKEN) に目印をそのまま書くと、
+    # そちらが置き換わらずに残るか、判定が常に成り立つようになる
+    assert b"__TWBDOC_TOKEN__" not in html
+
+
+def test_更新前のサーバーでは起動し直すよう案内する() -> None:
+    """更新前のサーバーが新しい画面を配ると /api/edit が 404 になり、トークンも差し込まれない (#70)。
+
+    そのとき編集タブが「ワークブックを待っています」のまま止まらず、起動し直すよう案内する。
+    """
+    html = dashboard_html("abc").decode("utf-8")
+    assert html.count("staleServer:") == 2  # 日本語と英語
+    assert html.count("editLoadFail:") == 2
+    assert "r.status === 404" in html and "L.staleServer" in html
+    # 差し込まれていない画面 (更新前のサーバーが配る画面) でも、判定の正規表現は目印に一致する
+    raw = (Path(__file__).resolve().parents[1] / "app" / "twbdoc" / "assets" / "live.html").read_text("utf-8")
+    token = re.search(r'name="twbdoc-token" content="([^"]+)"', raw).group(1)
+    assert re.match(r"^__TWBDOC_TOKEN", token)
+    assert "/^__TWBDOC_TOKEN/.test(TOKEN)" in raw
+    # 編集の候補の読み込みの失敗を黙って無視しない
+    load_edit = re.search(r"function loadEdit\(\) \{.*?\n  \}", html, re.S).group(0)
+    assert ".catch(function () {})" not in load_edit and "editFail =" in load_edit
