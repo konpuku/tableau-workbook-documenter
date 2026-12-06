@@ -89,6 +89,21 @@ class TestLiveHtmlNarrow:
         # 更新前のサーバー (/api/lineage が 404) では、待機中のままにせず起動し直すよう案内する
         assert "lineageStale = r.status === 404" in html and "L.lineageStale" in html
 
+    def test_依存関係の図は幅に収まらなければ上から下に並べる(self) -> None:
+        html = self._html()
+        assert "function layoutGraph(layers, avail)" in html
+        assert "wide <= avail" in html and "vertical: true" in html
+        # 幅が変わったら描き直す
+        assert "drawGraph(lineageGraph); }, 150);" in html
+
+    def test_図のクリックは情報だけを切り替え_ダブルクリックで中心を移す(self) -> None:
+        html = self._html()
+        assert 'node.addEventListener("click", function () { selectLineage(id); });' in html
+        assert 'node.addEventListener("dblclick", function () { centerLineage(id); });' in html
+        # 情報欄から中心を移せる。狭い表示では情報欄を画面の下に固定する
+        assert "L.center" in html and "L.clickHint" in html
+        assert "html.narrow .lin-info { position: sticky; bottom: 0;" in html
+
     def test_日本語と英語の文言のキーがそろっている(self) -> None:
         html = self._html()
         ja = html[html.index("    ja: {"):html.index("    en: {")]
