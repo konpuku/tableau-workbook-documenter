@@ -4,6 +4,9 @@
 #   .\live_ci.ps1                 Tableau Studio に接続できればそれを監視 (保存前の編集も検知)。
 #                                 接続できなければ、選んだ保存済みワークブックを監視する
 #   .\live_ci.ps1 <file.twbx>     保存済みファイルを監視 (保存するたびに更新)
+#   .\live_ci.ps1 --location <file.twbx>
+#                                 Tableau Studio で開いている .twbx を監視し、notes.json・出力・台帳は
+#                                 その .twbx の隣を使う (Studio は .twbx の一時コピーの場所しか返さないため)
 #   その他のオプションは python -m twbdoc watch --help を参照
 #
 # 引数は param() で受けず $args をそのまま twbdoc watch に渡す。
@@ -87,8 +90,15 @@ if ($null -eq $python) {
 
 Push-Location $scriptDir
 try {
-    # ワークブックが指定されていなければ (--port 等のオプションだけでも) Studio の状態を確かめる
-    $hasWorkbook = @($WatchArgs | Where-Object { "$_" -match '\.twbx?$' }).Count -gt 0
+    # ワークブックが指定されていなければ (--port 等のオプションだけでも) Studio の状態を確かめる。
+    # --location <.twbx> は Studio で開いている .twbx の保存先なので、監視するファイルには数えない
+    $positional = @()
+    for ($i = 0; $i -lt $WatchArgs.Count; $i++) {
+        if ("$($WatchArgs[$i])" -eq '--location') { $i++; continue }
+        if ("$($WatchArgs[$i])" -like '--location=*') { continue }
+        $positional += $WatchArgs[$i]
+    }
+    $hasWorkbook = @($positional | Where-Object { "$_" -match '\.twbx?$' }).Count -gt 0
     if (-not $hasWorkbook) {
         $probe = Get-StudioStatus -Python $python
         if ($probe.Available) {

@@ -64,6 +64,14 @@ It prints a `state` for each dashboard and worksheet:
 If it fails because the workbook has not been saved yet, ask the user to save it
 first (notes.json is stored next to the saved workbook).
 
+If it fails because the workbook is a `.twbx` opened in Tableau Studio, Studio
+reports only its temporary unpacked copy, so twbdoc cannot tell where the `.twbx`
+is. Ask the user for the full path of the `.twbx` they opened (the message may
+list candidates with the same name; confirm one with the user, never pick one
+yourself) and add `--location "<path to the .twbx>"` to this command and to
+`notes apply` in step 5. Never save texts in the temporary folder
+(`...\TableauTemp\...`): it is deleted when Tableau closes.
+
 Ask which dashboards and sheets to work on. Start with the dashboards and the
 sheets placed on them; do not draft dozens of captions without asking.
 
@@ -132,7 +140,8 @@ Then merge it:
 twbdoc keeps the existing purpose and how-to-read of each dashboard, never
 replaces items marked `human`, and reports `updated`, `skipped_human` and
 `unknown` (names that are not in the workbook; check for a typo). Delete
-`notes.draft.json` afterwards.
+`notes.draft.json` afterwards. If step 1 needed `--location`, add the same
+`--location "<path>"` here.
 
 If the user wrote or reworded a text themselves, save it with `--source human`
 added to the command. If a dashboard's notes are already `human` (for example a
@@ -147,6 +156,9 @@ Tell the user:
    **Fix in Edit** on an `a11y-dashboard-description`, `a11y-reading-order` or
    `a11y-sheet-caption` finding.
 2. Under **Descriptions and captions**, the text from notes.json is filled in.
+   For a `.twbx`, Live CI finds notes.json only when started with the `.twbx`
+   path (`live_ci.bat --location "<path to the .twbx>"`); otherwise the dashboard
+   shows a note asking for it and the texts are not filled in.
    Press **Preview**, check the before and after, then **Apply**.
    - A dashboard description replaces the first text object (after the title).
      If there is none, a fixed-height text object is added at the top; the other

@@ -192,13 +192,40 @@ The dashboard has four tabs:
 
 Files are written to `<name>.twbdoc/`
 next to the workbook (`spec.md`, `spec.html`, `findings.json`, `history.jsonl`), so the
-spec can be versioned in Git alongside the workbook. Access is local only, and the workbook
+spec can be versioned in Git alongside the workbook (for a `.twbx` open in Tableau Studio,
+see `--location` below). Access is local only, and the workbook
 changes only when you press Apply in the **Edit** tab (below).
 Each finding has a "Copy request" button that copies a request to paste into the Tableau
 Agent chat. Below 600px wide (the side pane, or a narrow browser window) the findings and the
 history are stacked, the lineage field list becomes a drop-down and the documentation opens in
 the browser. The lineage diagram runs top to bottom when it does not fit across, and its details
 stay pinned to the bottom of the screen.
+
+**A .twbx open in Tableau Studio (`--location`).** When you open a **.twbx** in Tableau
+Studio, Studio (the External Client API) reports only its temporary unpacked copy
+(`...\AppData\Local\Temp\TableauTemp\<number>\<name>.twb`) as the workbook's location,
+not the .twbx you opened. That folder is deleted when Tableau closes, so twbdoc never writes
+there. To use the files next to the workbook (`notes.json`, `history.jsonl`, the Live CI
+outputs) and the settings (`.twbdoc.json`) and catalog (`twbdoc-catalog.json`) found from its
+folder, give the path of the .twbx you opened with `--location`:
+
+```bash
+live_ci.bat --location "C:\work\Superstore.twbx"                      # Live CI
+python -m twbdoc notes status --studio --location "C:\work\Superstore.twbx"
+python -m twbdoc review --studio --location "C:\work\Superstore.twbx"   # compare with the saved .twbx
+```
+
+- Without it, `notes status` / `notes apply` stop with an error (or give notes.json itself
+  with `--notes`), and `catalog apply` does not create a catalog.
+- `review`, `fix-plan`, `catalog find` and the like carry on without the saved version and
+  history, and look for the settings and the catalog from the current folder.
+- Live CI does not read the descriptions (notes.json), writes its outputs to `twbdoc_live/` in
+  the current folder, and shows a note on the dashboard and the console.
+- A .twbx with the same name in the current folder or in `My Tableau Repository\Workbooks` is
+  listed as a candidate in the message (never used on its own). Nothing is needed for a
+  `.twb`, or when you give the file itself (`watch book.twbx` and so on).
+- `temporary_copy` in the JSON of `export --studio` and `studio-status` tells whether the
+  location is a temporary copy.
 
 Agent edition: `install_skill.bat` also registers a workspace extension in
 `Documents\My Tableau Repository\Packages`. Open **twbdoc Live CI** from the **Extensions**
@@ -342,6 +369,8 @@ python -m twbdoc notes apply book.twbx --draft draft.json   # merge a draft and 
 
 `notes apply` adds the formula hashes and keeps `"human"` items (`--dry-run` to preview,
 `--source human` for descriptions you wrote yourself). twbdoc itself uses no generative AI.
+With `--studio` and a `.twbx`, give the path of the .twbx you opened with `--location`
+(see Live CI above).
 
 Ask the agent to "review before publishing" and **twbdoc-review** summarises what changed
 since the saved file (or a version you give), what was fixed and what remains, using the
@@ -393,7 +422,8 @@ source names are ignored, and references to other calculations are expanded, so 
 a referenced field does not break the match.
 
 `check`, `review`, `fix-plan` and Live CI look for the catalog from the workbook's folder
-(the current folder for an unsaved Studio workbook) up to the root, or use `--catalog`,
+(the current folder for an unsaved Studio workbook, or a .twbx open in Studio without
+`--location`) up to the root, or use `--catalog`,
 and then add these rules. Live CI checks again when the catalog changes.
 
 | Rule | Finds |
@@ -425,7 +455,8 @@ python -m twbdoc catalog export --model orders --time-dimension order_date -o me
 with `catalog find` and uses a certified definition when there is one. Otherwise it writes
 the calculation as usual and, after approval, adds it to the catalog as a candidate (the
 skill cannot certify or deprecate). With `--studio`, `catalog find` / `apply` / `status`
-look for the catalog from the folder of the workbook open in Tableau Studio.
+look for the catalog from the folder of the workbook open in Tableau Studio (for a .twbx,
+give its path with `--location`).
 
 Besides the catalog rules, `catalog scan` finds the same formula under different names
 (`catalog-same-formula`) and the same name with different formulas (`catalog-same-name`)

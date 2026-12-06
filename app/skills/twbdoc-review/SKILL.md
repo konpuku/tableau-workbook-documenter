@@ -30,6 +30,12 @@ By default it compares the open workbook (unsaved edits included) with its saved
 file. To compare with another version, such as the published copy or the last
 version in Git, ask the user for that file and add `--base "<path>"`.
 
+For a `.twbx` opened in Tableau Studio, Studio reports only a temporary unpacked
+copy, so twbdoc does not know the saved file: the command still succeeds, but
+prints a note mentioning `--location` and returns no base and no history. Ask
+the user for the full path of the `.twbx` they opened (confirm any candidate the
+note lists with the user) and run it again with `--location "<path>"`.
+
 The JSON has:
 
 - `changes[]`: `kind` (`added` / `removed` / `changed`), `category` (`calc`,

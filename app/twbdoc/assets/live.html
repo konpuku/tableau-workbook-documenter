@@ -131,6 +131,7 @@ code { font-family: var(--font-family-mono); font-size: 12px; }
 .added { color: var(--ok); } .removed { color: var(--error); } .changed { color: var(--warning); }
 .resolved { color: var(--ok); }
 .banner { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: none; }
+.notice { background: var(--warning-bg); border-left: 4px solid var(--warning); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; white-space: pre-line; overflow-wrap: anywhere; font-size: 13px; }
 iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0; background: var(--panel); }
 .table-wrap { overflow-x: auto; }
 .copy { font: inherit; font-size: 12px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line);
@@ -207,6 +208,7 @@ html.narrow #spec { display: none; }
 </header>
 <main>
   <div class="banner" id="banner"></div>
+  <div class="notice" id="notice" role="status" hidden></div>
   <div class="strip">
     <button class="sevc error" type="button" data-sev="error"><span class="ico" aria-hidden="true">●</span><span data-i18n="error"></span><b id="n-error">0</b></button>
     <button class="sevc warning" type="button" data-sev="warning"><span class="ico" aria-hidden="true">▲</span><span data-i18n="warning"></span><b id="n-warning">0</b></button>
@@ -1056,6 +1058,9 @@ html.narrow #spec { display: none; }
     var banner = document.getElementById("banner");
     var msg = state.error || st.error;
     banner.style.display = msg ? "block" : "none"; banner.textContent = msg || "";
+    // Studio の .twbx で保存先が分からないときなど、サーバーからの案内
+    var notice = document.getElementById("notice");
+    notice.hidden = !state.notice; notice.textContent = state.notice || "";
   }
 
   function refreshSpec() {
