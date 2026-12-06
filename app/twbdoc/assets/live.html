@@ -90,6 +90,7 @@ main { padding: 16px; max-width: 1280px; margin: 0 auto; }
 .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
 .seg button.on { background: var(--accent); color: var(--color-neutral-white); }
 .legend { color: var(--muted); font-size: 12px; }
+.lin-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; min-height: 0; }
 .graph { overflow: auto; padding: 12px; max-height: var(--mon-h, 640px); }
 .graph svg { display: block; }
 .graph text { font: 12px var(--font-family-sans); fill: var(--text); }
@@ -102,8 +103,11 @@ main { padding: 16px; max-width: 1280px; margin: 0 auto; }
 .graph .n-field .sh { fill: var(--bg); stroke: var(--color-neutral-solid-gray-420); }
 .graph .n-worksheet .sh { fill: var(--panel); stroke: var(--text); }
 .graph .node.focus .sh { stroke-width: 3; }
+/* 情報を表示しているノード (中心とは別。図はそのまま) */
+.graph .ring { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .graph .mk.error { fill: var(--error); } .graph .mk.warning { fill: var(--warning); } .graph .mk.info { fill: var(--info); }
-.lin-info { border-top: 1px solid var(--line); padding: 8px 12px; font-size: 13px; }
+.lin-info { border-left: 1px solid var(--line); padding: 8px 12px; font-size: 13px; overflow: auto; max-height: var(--mon-h, 640px); }
+.lin-info .acts { margin-top: 8px; }
 .lin-info pre { margin: 4px 0; padding: 6px 8px; background: var(--bg); border-radius: 4px; white-space: pre-wrap;
   overflow-wrap: anywhere; font: 12px/1.5 var(--font-family-mono); max-height: 10em; overflow: auto; }
 .lin-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0 0; }
@@ -179,6 +183,11 @@ html.narrow .lin { display: block; }
 html.narrow .lin-side { border-right: none; border-bottom: 1px solid var(--line); }
 html.narrow .lin-side input, html.narrow .lin-list { display: none; }
 html.narrow .lin-select { display: block; }
+html.narrow .lin-body { display: block; }
+html.narrow .graph { max-height: none; padding: 8px; }
+/* 狭い表示では情報欄を画面の下に固定し、図をクリックしながら読めるようにする */
+html.narrow .lin-info { position: sticky; bottom: 0; border-left: none; border-top: 2px solid var(--accent);
+  background: var(--panel); max-height: 40vh; }
 html.narrow .tabs { position: sticky; top: var(--header-h, 40px); z-index: 1; background: var(--bg);
   margin: 0 -10px 8px; padding: 0 10px; }
 html.narrow .tabs button { padding: 6px 8px; }
@@ -238,7 +247,8 @@ html.narrow #spec { display: none; }
       findCount: "{n} 件 / {g} 種類", filterOn: "絞り込み中: ",
       search: "フィールドを探す", focusMode: "選んだフィールド", allMode: "全体", pick: "フィールドを選んでください。",
       noLineage: "計算フィールドとパラメーターはありません。", formula: "計算式", dependsOn: "参照先", usedBy: "参照している計算フィールド",
-      usedIn: "使用しているワークシート", dsL: "データソース",
+      usedIn: "使用しているワークシート", dsL: "データソース", sheetUses: "使用しているフィールド",
+      center: "中心にする", clickHint: "クリックで情報を表示 · ダブルクリックで中心にする",
       legend: "長方形 = 計算フィールド / 六角形 = パラメーター / 角丸 = データソースのフィールド / タブ = ワークシート",
       nodeKinds: { calc: "計算", parameter: "パラメーター", field: "フィールド", worksheet: "ワークシート" },
       lineageStale: "Live CI のサーバーが更新前のまま動いているため、依存関係を表示できません。Live CI (live_ci.bat や twbdoc watch) をいったん閉じて、起動し直してください。", studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
@@ -270,7 +280,8 @@ html.narrow #spec { display: none; }
       findCount: "{n} findings / {g} kinds", filterOn: "Filtered: ",
       search: "Find a field", focusMode: "Selected field", allMode: "Whole workbook", pick: "Choose a field.",
       noLineage: "No calculated fields or parameters.", formula: "Formula", dependsOn: "Uses", usedBy: "Used by calculated fields",
-      usedIn: "Used on worksheets", dsL: "Data source",
+      usedIn: "Used on worksheets", dsL: "Data source", sheetUses: "Uses fields",
+      center: "Center on this", clickHint: "Click to show details · double-click to center",
       legend: "rectangle = calculated field / hexagon = parameter / rounded = data source field / tab = worksheet",
       nodeKinds: { calc: "Calc", parameter: "Parameter", field: "Field", worksheet: "Worksheet" },
       lineageStale: "The lineage cannot be shown because the Live CI server is still running the version from before the update. Close Live CI (live_ci.bat or twbdoc watch) and start it again.", studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
@@ -378,7 +389,7 @@ html.narrow #spec { display: none; }
     var node = lineageNodeFor(f.target);
     if (node) {
       var go = el("button", { class: "copy", type: "button", text: L.toLineage });
-      go.addEventListener("click", function () { lineageFocus = node.id; lineageMode = "focus"; showTab("lineage"); });
+      go.addEventListener("click", function () { lineageFocus = lineageSelected = node.id; lineageMode = "focus"; showTab("lineage"); });
       actions.insertBefore(go, actions.childNodes[1]);
     }
     return el("div", { class: "detail" }, [
@@ -515,8 +526,11 @@ html.narrow #spec { display: none; }
   }
 
   // --- 依存関係: 選んだフィールドの上流・下流 / 全体 --------------------------------
-  var lineageData = null, lineageVersion = -1, lineageFocus = null, lineageMode = "focus", lineageQuery = "", lineageStale = false;
-  var NODE_W = 172, NODE_H = 30, COL_GAP = 64, ROW_GAP = 12;
+  // lineageFocus = 図の中心 (選んだフィールド)、lineageSelected = 情報を表示しているノード。
+  // クリックは情報の切り替えだけ (図はそのまま)。中心を移すのはダブルクリックか「中心にする」。
+  var lineageData = null, lineageVersion = -1, lineageFocus = null, lineageSelected = null, lineageMode = "focus", lineageQuery = "", lineageStale = false;
+  var lineageGraph = null, lineageInfo = null;
+  var NODE_W = 172, NODE_H = 30, COL_GAP = 64, ROW_GAP = 12, LAYER_GAP = 36, ROW_ITEM_GAP = 12;
 
   function loadLineage() {
     if (!state || lineageVersion === state.version) return;
@@ -529,6 +543,7 @@ html.narrow #spec { display: none; }
       if (!d) return;
       lineageData = d; lineageVersion = state.version;
       if (lineageFocus && !nodeById(lineageFocus)) lineageFocus = null;
+      if (lineageSelected && !nodeById(lineageSelected)) lineageSelected = null;
       if (currentTab === "lineage") renderLineage();
       if (openFinding) renderFindings();
     }).catch(function () {});
@@ -585,8 +600,8 @@ html.narrow #spec { display: none; }
     lineageData.nodes.forEach(function (n) { depth(n.id); });
     return col;
   }
-  function shapeFor(kind) {
-    var w = NODE_W, h = NODE_H;
+  function shapeFor(kind, w) {
+    var h = NODE_H;
     if (kind === "parameter") return svg("polygon", { class: "sh", points: [10, 0, w - 10, 0, w, h / 2, w - 10, h, 10, h, 0, h / 2].join(" ") });
     if (kind === "field") return svg("rect", { class: "sh", width: w, height: h, rx: h / 2 });
     // ワークシート: 左上に見出しの付いたタブ
@@ -602,63 +617,133 @@ html.narrow #spec { display: none; }
     }
     return text;
   }
-  function drawGraph(host) {
+  // 層 (列) ごとのノード。ワークシートは最後の層
+  function lineageLayers() {
     var col = lineageMode === "all" ? wholeLayout() : focusLayout(lineageFocus);
     var ids = Object.keys(col);
-    var maxCol = -Infinity, minCol = Infinity;
-    ids.forEach(function (id) {
-      var n = nodeById(id);
-      if (n && n.kind !== "worksheet") { maxCol = Math.max(maxCol, col[id]); minCol = Math.min(minCol, col[id]); }
-    });
-    if (minCol === Infinity) { minCol = 0; maxCol = 0; }
+    var maxCol = -Infinity;
+    ids.forEach(function (id) { if (nodeById(id).kind !== "worksheet") maxCol = Math.max(maxCol, col[id]); });
+    if (maxCol === -Infinity) maxCol = 0;
     ids.forEach(function (id) { if (nodeById(id).kind === "worksheet") col[id] = maxCol + 1; });
-    var columns = {};
-    ids.forEach(function (id) { (columns[col[id]] = columns[col[id]] || []).push(nodeById(id)); });
-    var pos = {}, height = 0, keys = Object.keys(columns).map(Number).sort(function (a, b) { return a - b; });
-    keys.forEach(function (c, ci) {
-      columns[c].sort(function (a, b) { return a.label.localeCompare(b.label); }).forEach(function (n, ri) {
-        pos[n.id] = { x: ci * (NODE_W + COL_GAP), y: ri * (NODE_H + ROW_GAP) };
-        height = Math.max(height, pos[n.id].y + NODE_H);
-      });
+    var layers = {};
+    ids.forEach(function (id) { (layers[col[id]] = layers[col[id]] || []).push(nodeById(id)); });
+    return Object.keys(layers).map(Number).sort(function (a, b) { return a - b; }).map(function (c) {
+      return layers[c].sort(function (a, b) { return a.label.localeCompare(b.label); });
     });
-    var width = keys.length * (NODE_W + COL_GAP) - COL_GAP;
-    var root = svg("svg", { width: width + 8, height: height + 8, viewBox: "-4 -4 " + (width + 8) + " " + (height + 8), role: "img", "aria-label": L.lineage });
+  }
+  // 左から右に並べて幅に収まらなければ、上から下に並べてノードを幅で折り返す (Studio のパネルなど)
+  function layoutGraph(layers, avail) {
+    var pos = {}, wide = layers.length * (NODE_W + COL_GAP) - COL_GAP;
+    if (!(avail > 0) || wide <= avail) {
+      var height = 0;
+      layers.forEach(function (layer, ci) {
+        layer.forEach(function (n, ri) {
+          pos[n.id] = { x: ci * (NODE_W + COL_GAP), y: ri * (NODE_H + ROW_GAP) };
+          height = Math.max(height, pos[n.id].y + NODE_H);
+        });
+      });
+      return { vertical: false, pos: pos, nodeW: NODE_W, width: Math.max(wide, 0), height: height };
+    }
+    var w = Math.min(NODE_W, avail), perRow = Math.max(1, Math.floor((avail + ROW_ITEM_GAP) / (w + ROW_ITEM_GAP))), y = 0;
+    layers.forEach(function (layer, li) {
+      if (li) y += LAYER_GAP;
+      for (var start = 0; start < layer.length; start += perRow) {
+        var row = layer.slice(start, start + perRow);
+        var offset = (avail - (row.length * (w + ROW_ITEM_GAP) - ROW_ITEM_GAP)) / 2;
+        row.forEach(function (n, i) { pos[n.id] = { x: offset + i * (w + ROW_ITEM_GAP), y: y }; });
+        y += NODE_H + (start + perRow < layer.length ? ROW_GAP : 0);
+      }
+    });
+    return { vertical: true, pos: pos, nodeW: w, width: avail, height: y };
+  }
+  function drawGraph(host) {
+    var keep = { top: host.scrollTop, left: host.scrollLeft };
+    clear(host);
+    var pad = parseFloat(window.getComputedStyle(host).paddingLeft) || 0;
+    var g = layoutGraph(lineageLayers(), host.clientWidth - pad * 2 - 8);
+    var w = g.nodeW, pos = g.pos;
+    var root = svg("svg", { width: g.width + 8, height: g.height + 8, viewBox: "-4 -4 " + (g.width + 8) + " " + (g.height + 8), role: "img", "aria-label": L.lineage });
+    root.setAttribute("data-dir", g.vertical ? "TB" : "LR");
     lineageData.edges.forEach(function (e) {
       var a = pos[e[0]], b = pos[e[1]];
       if (!a || !b) return;
-      var x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2, mid = (x1 + x2) / 2;
-      var hot = lineageFocus && (e[0] === lineageFocus || e[1] === lineageFocus);
-      root.appendChild(svg("path", { class: "edge" + (hot ? " hot" : ""), d: "M" + x1 + "," + y1 + " C" + mid + "," + y1 + " " + mid + "," + y2 + " " + x2 + "," + y2 }));
+      var d;
+      if (g.vertical) {
+        var x1 = a.x + w / 2, y1 = a.y + NODE_H, x2 = b.x + w / 2, y2 = b.y, my = (y1 + y2) / 2;
+        d = "M" + x1 + "," + y1 + " C" + x1 + "," + my + " " + x2 + "," + my + " " + x2 + "," + y2;
+      } else {
+        var sx = a.x + w, sy = a.y + NODE_H / 2, tx = b.x, ty = b.y + NODE_H / 2, mx = (sx + tx) / 2;
+        d = "M" + sx + "," + sy + " C" + mx + "," + sy + " " + mx + "," + ty + " " + tx + "," + ty;
+      }
+      var hot = e[0] === lineageSelected || e[1] === lineageSelected;
+      root.appendChild(svg("path", { class: "edge" + (hot ? " hot" : ""), d: d }));
     });
-    ids.forEach(function (id) {
+    Object.keys(pos).forEach(function (id) {
       var n = nodeById(id), p = pos[id];
       var title = svg("title");
       title.textContent = n.label + (n.formula ? "\n" + n.formula : "");
       var label = svg("text", { x: 12, y: NODE_H / 2 + (n.kind === "worksheet" ? 6 : 4) });
-      label.textContent = clip(n.label, n.severity ? 24 : 26);
-      var g = svg("g", { class: "node n-" + n.kind + (id === lineageFocus ? " focus" : ""), transform: "translate(" + p.x + "," + p.y + ")", tabindex: "0", role: "button" },
-        [title, shapeFor(n.kind), label, n.severity ? svg("circle", { class: "mk " + n.severity, cx: NODE_W - 8, cy: 8, r: 4 }) : null]);
-      if (n.kind !== "worksheet") {
-        var go = function () { lineageFocus = id; lineageMode = "focus"; renderLineage(); };
-        g.addEventListener("click", go);
-        g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
-      }
-      root.appendChild(g);
+      label.textContent = clip(n.label, Math.floor((w - (n.severity ? 30 : 20)) / 6));
+      var selected = id === lineageSelected;
+      var node = svg("g", { class: "node n-" + n.kind + (id === lineageFocus ? " focus" : ""), transform: "translate(" + p.x + "," + p.y + ")",
+        tabindex: "0", role: "button", "aria-pressed": selected ? "true" : "false" },
+        [title, selected ? svg("rect", { class: "ring", x: -4, y: -4, width: w + 8, height: NODE_H + 8, rx: 6 }) : null,
+         shapeFor(n.kind, w), label, n.severity ? svg("circle", { class: "mk " + n.severity, cx: w - 8, cy: 8, r: 4 }) : null]);
+      node.addEventListener("click", function () { selectLineage(id); });
+      node.addEventListener("dblclick", function () { centerLineage(id); });
+      node.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectLineage(id); } });
+      root.appendChild(node);
     });
     host.appendChild(root);
+    host.scrollTop = keep.top; host.scrollLeft = keep.left;
   }
   function labelsOf(ids) {
     var names = ids.map(function (id) { var n = nodeById(id); return n ? n.label : id; });
     return names.length ? names.join(", ") : L.nothing;
   }
+  function fillLineageInfo(host) {
+    clear(host);
+    var n = nodeById(lineageSelected), nb = neighbors();
+    if (!n) return;
+    var up = nb.up[n.id] || [], down = nb.down[n.id] || [];
+    var rows = n.kind === "worksheet"
+      ? [el("dt", { text: L.sheetUses }), el("dd", { text: labelsOf(up) })]
+      : [el("dt", { text: L.dependsOn }), el("dd", { text: labelsOf(up) }),
+         el("dt", { text: L.usedBy }), el("dd", { text: labelsOf(down.filter(function (id) { return id.indexOf("w:") !== 0; })) }),
+         el("dt", { text: L.usedIn }), el("dd", { text: labelsOf(down.filter(function (id) { return id.indexOf("w:") === 0; })) })];
+    var acts = null;
+    if (n.kind !== "worksheet" && !(lineageMode === "focus" && n.id === lineageFocus)) {
+      var center = el("button", { class: "copy", type: "button", text: L.center });
+      center.addEventListener("click", function () { centerLineage(n.id); });
+      acts = el("div", { class: "acts" }, [center]);
+    }
+    host.appendChild(el("strong", { text: n.label }));
+    host.appendChild(el("span", { class: "muted", text: " · " + L.nodeKinds[n.kind] + (n.datatype ? " · " + n.datatype : "") }));
+    if (n.formula) host.appendChild(el("pre", { text: n.formula }));
+    host.appendChild(el("dl", {}, rows));
+    if (acts) host.appendChild(acts);
+  }
+  // 情報だけを切り替える (図の並びはそのまま)
+  function selectLineage(id) {
+    lineageSelected = id;
+    if (lineageGraph) drawGraph(lineageGraph);
+    if (lineageInfo) fillLineageInfo(lineageInfo);
+  }
+  // 図の中心を移す
+  function centerLineage(id) {
+    lineageFocus = id; lineageSelected = id; lineageMode = "focus";
+    renderLineage();
+  }
   function renderLineage() {
     var host = document.getElementById("tab-lineage");
     clear(host);
+    lineageGraph = lineageInfo = null;
     if (lineageStale) { host.appendChild(el("div", { class: "notice err", role: "alert", text: L.lineageStale })); return; }
     if (!lineageData) { loadLineage(); host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
     var items = pickable();
     if (!items.length) { host.appendChild(el("div", { class: "empty", text: L.noLineage })); return; }
     if (!lineageFocus || !nodeById(lineageFocus)) lineageFocus = items[0].id;
+    if (!lineageSelected || !nodeById(lineageSelected)) lineageSelected = lineageFocus;
     // 左: 探す・一覧 (狭い表示ではプルダウン)
     var input = el("input", { class: "filter-input", type: "search", placeholder: L.search, "aria-label": L.search });
     input.value = lineageQuery;
@@ -673,42 +758,46 @@ html.narrow #spec { display: none; }
             n.severity ? el("span", { class: "sev-ico " + n.severity, text: SEV_ICON[n.severity], title: L[n.severity] }) : null,
             el("span", { text: n.label }), el("span", { class: "k", text: L.nodeKinds[n.kind] })
           ]);
-          b.addEventListener("click", function () { lineageFocus = n.id; lineageMode = "focus"; renderLineage(); });
+          b.addEventListener("click", function () { centerLineage(n.id); });
           list.appendChild(el("li", {}, [b]));
         });
     }
     input.addEventListener("input", function () { lineageQuery = input.value; fillList(); });
+    var focusNode = nodeById(lineageFocus);
+    if (items.indexOf(focusNode) < 0) {
+      // データソースのフィールドを中心にしたとき (一覧には無い)
+      select.appendChild(el("option", { value: focusNode.id, text: focusNode.label + " (" + L.nodeKinds[focusNode.kind] + ")", selected: "" }));
+    }
     items.forEach(function (n) {
       var o = el("option", { value: n.id, text: n.label + " (" + L.nodeKinds[n.kind] + ")" });
       if (n.id === lineageFocus) o.selected = true;
       select.appendChild(o);
     });
-    select.addEventListener("change", function () { lineageFocus = select.value; lineageMode = "focus"; renderLineage(); });
+    select.addEventListener("change", function () { centerLineage(select.value); });
     fillList();
-    // 右: 表示の切り替え・図・選んだフィールドの情報
+    // 右: 表示の切り替え・図・情報 (広い表示は図の右、狭い表示は画面の下に固定)
     var seg = el("div", { class: "seg", role: "group" });
     [["focus", L.focusMode], ["all", L.allMode]].forEach(function (m) {
       var b = el("button", { type: "button", class: lineageMode === m[0] ? "on" : "", text: m[1] });
       b.setAttribute("aria-pressed", lineageMode === m[0] ? "true" : "false");
-      b.addEventListener("click", function () { lineageMode = m[0]; renderLineage(); });
+      b.addEventListener("click", function () {
+        lineageMode = m[0];
+        if (m[0] === "focus") lineageSelected = lineageFocus;
+        renderLineage();
+      });
       seg.appendChild(b);
     });
-    var graph = el("div", { class: "graph" });
-    var n = nodeById(lineageFocus), nb = neighbors();
-    var info = el("div", { class: "lin-info" }, [
-      el("strong", { text: n.label }), el("span", { class: "muted", text: " · " + L.nodeKinds[n.kind] + (n.datatype ? " · " + n.datatype : "") }),
-      n.formula ? el("pre", { text: n.formula }) : null,
-      el("dl", {}, [
-        el("dt", { text: L.dependsOn }), el("dd", { text: labelsOf(nb.up[n.id] || []) }),
-        el("dt", { text: L.usedBy }), el("dd", { text: labelsOf((nb.down[n.id] || []).filter(function (id) { return id.indexOf("w:") !== 0; })) }),
-        el("dt", { text: L.usedIn }), el("dd", { text: labelsOf((nb.down[n.id] || []).filter(function (id) { return id.indexOf("w:") === 0; })) })
-      ])
-    ]);
+    lineageGraph = el("div", { class: "graph" });
+    lineageInfo = el("div", { class: "lin-info", "aria-live": "polite" });
     host.appendChild(el("div", { class: "lin" }, [
       el("div", { class: "lin-side" }, [input, select, list]),
-      el("div", { class: "lin-main" }, [el("div", { class: "lin-bar" }, [seg, el("span", { class: "legend", text: L.legend })]), graph, info])
+      el("div", { class: "lin-main" }, [
+        el("div", { class: "lin-bar" }, [seg, el("span", { class: "legend", text: L.legend }), el("span", { class: "legend", text: L.clickHint })]),
+        el("div", { class: "lin-body" }, [lineageGraph, lineageInfo])
+      ])
     ]));
-    drawGraph(graph);
+    drawGraph(lineageGraph);
+    fillLineageInfo(lineageInfo);
   }
 
   // --- 編集 (プレビュー → 適用 → 元に戻す) ---------------------------------------
@@ -965,6 +1054,12 @@ html.narrow #spec { display: none; }
     else if (narrowQuery.addListener) narrowQuery.addListener(applyNarrow);
   }
   window.addEventListener("resize", setHeaderHeight);
+  // 幅が変わったら依存関係の図を描き直す (左から右 / 上から下の切り替え)
+  var lineageResizeTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(lineageResizeTimer);
+    lineageResizeTimer = setTimeout(function () { if (currentTab === "lineage" && lineageGraph) drawGraph(lineageGraph); }, 150);
+  });
   applyNarrow();
   applyLang("ja");
   load();

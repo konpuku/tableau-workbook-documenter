@@ -184,8 +184,9 @@ The dashboard has four tabs:
   and a small trend line; below it, the findings (one row per kind, with each target as a chip; click a
   chip for the message, the hint and the buttons) above the change history (one line per change).
 - **Lineage**: pick a calculated field or parameter to see the fields and parameters it uses, the
-  calculated fields that use it and the worksheets it is on, with its formula. "Whole workbook" draws
-  everything. A finding's "Show lineage" button opens it here.
+  calculated fields that use it and the worksheets it is on, with its formula. Clicking a node in the
+  diagram shows its details without redrawing; double-click it (or press "Center on this") to center
+  the diagram on it. "Whole workbook" draws everything. A finding's "Show lineage" button opens it here.
 - **Documentation**: the latest documentation.
 - **Edit**: fix calculated fields in place (below).
 
@@ -196,7 +197,8 @@ changes only when you press Apply in the **Edit** tab (below).
 Each finding has a "Copy request" button that copies a request to paste into the Tableau
 Agent chat. Below 600px wide (the side pane, or a narrow browser window) the findings and the
 history are stacked, the lineage field list becomes a drop-down and the documentation opens in
-the browser.
+the browser. The lineage diagram runs top to bottom when it does not fit across, and its details
+stay pinned to the bottom of the screen.
 
 Agent edition: `install_skill.bat` also registers a workspace extension in
 `Documents\My Tableau Repository\Packages`. Open **twbdoc Live CI** from the **Extensions**
