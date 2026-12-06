@@ -80,6 +80,7 @@ def render_dashboard_note(note: DashboardNote | None, t: Translator = JA) -> lis
         [
             (t("目的", "Purpose"), note.purpose),
             (t("読み方", "How to read"), note.how_to_read),
+            (t("ダッシュボードに置く説明", "Description on the dashboard"), note.description),
         ],
         note.source,
         t,
