@@ -151,6 +151,7 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
 .calc textarea { width: 100%; min-height: 72px; font: 14px/1.5 var(--font-family-sans); padding: 6px 8px;
   border: 1px solid var(--color-neutral-solid-gray-600); border-radius: 4px; }
 .note { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.note.lines { white-space: pre-line; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 .btn { font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 6px; cursor: pointer;
   border: 1px solid var(--accent); background: var(--panel); color: var(--accent); }
@@ -974,7 +975,7 @@ html.narrow #spec { display: none; }
     items.forEach(function (it) {
       var box = el("div", { class: "calc" }, [el("div", { class: "name", text: it.label + ": " + it.name })]);
       if (it.extra) box.appendChild(el("div", { class: "note", text: it.extra }));
-      box.appendChild(el("div", { class: "note", text: L.curText + ": " + (it.current || L.noneC) }));
+      box.appendChild(el("div", { class: "note lines", text: L.curText + ": " + (it.current || L.noneC) }));
       if (it.note) {
         box.appendChild(el("div", { class: "note", text: L.noteText.replace("{src}", L.src[it.note.source] || it.note.source) }));
         if (it.note.text !== it.current) box.appendChild(el("div", { class: "blocked", text: L.differs }));
