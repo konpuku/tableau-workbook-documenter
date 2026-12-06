@@ -225,8 +225,31 @@ Tableau Studio で開いているワークブックを直せます。
 cd app
 python -m twbdoc watch                  # Studio で開いているワークブックを監視
 python -m twbdoc watch book.twbx        # 保存済みファイルを監視 (Studio なし)
+python -m twbdoc watch --location book.twbx   # Studio で開いている .twbx を監視 (下記)
 python -m twbdoc watch --open --port 8765 --doc-interval 5 --out ./ci
 ```
+
+#### Tableau Studio で .twbx を開いているとき (`--location`)
+
+Tableau Studio で **.twbx** を開くと、Studio (External Client API) はワークブックの場所として
+展開した一時コピー (`...\AppData\Local\Temp\TableauTemp\<数字>\<名前>.twb`) しか返さず、
+開いた .twbx のパスは分かりません。一時フォルダは Tableau を閉じると消えるため、twbdoc はそこに書きません。
+ワークブックの隣のファイル (`notes.json`・`history.jsonl`・Live CI の出力) と、ワークブックのフォルダから探す
+設定 (`.twbdoc.json`)・台帳 (`twbdoc-catalog.json`) を使うには、開いた .twbx のパスを `--location` で指定してください。
+
+```bash
+live_ci.bat --location "C:\work\Superstore.twbx"                      # Live CI
+python -m twbdoc notes status --studio --location "C:\work\Superstore.twbx"
+python -m twbdoc review --studio --location "C:\work\Superstore.twbx"   # 保存済みの .twbx と比べる
+```
+
+- 指定が無いとき、`notes status` / `notes apply` はエラーで止まります (`--notes` で notes.json を直接指定しても構いません)。
+  `catalog apply` も台帳を作りません。
+- `review` / `fix-plan` / `catalog find` などは続けますが、比較の基準と履歴を使わず、設定と台帳はカレントフォルダから探します。
+- Live CI は説明 (notes.json) を読まず、出力はカレントフォルダの `twbdoc_live/` に書き、画面とコンソールに案内を出します。
+- カレントフォルダや「マイ Tableau リポジトリ」の `Workbooks` に同じ名前の .twbx があれば、案内に候補として表示します
+  (自動では使いません)。`.twb` を開いたときと、ファイルを直接指定したとき (`watch book.twbx` など) は指定不要です。
+- `export --studio` と `studio-status` の JSON の `temporary_copy` は、場所が一時コピーかどうかを示します。
 
 Tableau は変更イベントを提供しないため、`GET /v0/workbook` を 2 秒ごと、
 ワークブック全体の XML (`GET /v0/workbook/document`) を構成変化時と最大 5 秒ごとに取得します。
@@ -447,6 +470,8 @@ python -m twbdoc notes apply book.twbx --draft draft.json --source human  # 自�
 
 `notes apply` は計算式のハッシュを付け、`"human"` の項目を守って結合します
 (`--dry-run` で保存せずに結果だけ確認)。twbdoc 本体は生成 AI を使いません。
+`--studio` で Tableau Studio の .twbx を使うときは、開いた .twbx のパスを `--location` で指定します
+([上記](#tableau-studio-で-twbx-を開いているとき---location))。
 
 ### 意味の台帳 (twbdoc-catalog.json) とワークブック横断の照合
 
@@ -481,7 +506,8 @@ python -m twbdoc notes apply book.twbx --draft draft.json --source human  # 自�
 - `formula` は表示名で書いた式です。空白・大文字小文字・コメント・データソース名の違いは無視して比べ、
   ほかの計算への参照は中身の式に展開して比べます (参照先の名前を変えても一致します)。
 
-`check`・`review`・`fix-plan`・Live CI は、ワークブック (Studio で未保存ならカレントフォルダ) から
+`check`・`review`・`fix-plan`・Live CI は、ワークブック (Studio で未保存のときと、.twbx を開いていて
+`--location` が無いときはカレントフォルダ) から
 親フォルダへ遡って台帳を探し (`--catalog` で指定も可)、見つかれば次のルールを加えます。
 Live CI は台帳を書き換えると検査し直します。
 
@@ -512,7 +538,7 @@ python -m twbdoc catalog export --model orders --time-dimension order_date -o me
 **Agent 版**: twbdoc-ci スキルは、新しい計算フィールドを書く前に `catalog find` で台帳を探し、
 認定済みの定義があればそれを使います。無ければ通常どおり書き、承認を得てから台帳に「候補」として登録します
 (スキルからは認定・廃止予定にできません)。`catalog find` / `apply` / `status` に `--studio` を付けると、
-Tableau Studio で開いているワークブックの保存先から台帳を探します。
+Tableau Studio で開いているワークブックの保存先から台帳を探します (.twbx は `--location` でパスを指定)。
 
 `catalog scan` は台帳のルールに加えて、ワークブックをまたいで「同じ式で名前が違う」
 (`catalog-same-formula`) と「同じ名前で式が違う」(`catalog-same-name`) を探し、

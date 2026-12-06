@@ -93,7 +93,8 @@ app/
 │   ├── promotion.py        # classify calculations (row, aggregate, LOD, table calc) and whether they can be promoted
 │   ├── semantic.py         # export certified metrics to a semantic layer definition (dbt)
 │   ├── edits.py            # XML rewrites for editing calculated fields (merge duplicates, formula comments)
-│   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server, editing (editor.py)
+│   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server, editing (editor.py),
+│   │                       #   the saved location of the Studio workbook (location.py: .twbx temporary copies, --location)
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
 │   ├── theme.py            # look and feel (Digital Agency Design System tokens)
 │   ├── colors.py           # colour maths (contrast ratio, colour vision simulation, ΔE00)
@@ -217,6 +218,12 @@ flowchart LR
 | `<name>.twbdoc/spec.*`, `findings.json`, `history.jsonl` | next to the workbook | twbdoc | Live CI output; `review` reads the history |
 
 `source` is `"ai"` or `"human"`. Set it to `"human"` when you edit a file by hand.
+
+In Studio, "next to the workbook" and "the workbook's folder" are based on `location` from
+`GET /v0/workbook`. When a .twbx is open, though, `location` is its temporary unpacked copy
+(`TableauTemp\<number>\<name>.twb`) and the API does not give the .twbx path. `live/location.py`
+detects the temporary copy; twbdoc then never uses that folder and instead uses the .twbx the
+user gives with `--location` (without it, the location is unknown and twbdoc says so).
 
 ## 6. The catalog and the loop that grows it
 

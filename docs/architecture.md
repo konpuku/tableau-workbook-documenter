@@ -93,7 +93,8 @@ app/
 │   ├── promotion.py        # 計算の分類 (行レベル・集計・LOD・表計算) と昇格できるかの判定
 │   ├── semantic.py         # 認定済み指標をセマンティックレイヤー (dbt) の定義に書き出す
 │   ├── edits.py            # 計算フィールドの編集 (重複の統合・式の解説コメント) の XML の書き換え
-│   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー、編集 (editor.py)
+│   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー、編集 (editor.py)、
+│   │                       #   Studio のワークブックの保存先 (location.py: .twbx の一時コピーの判定と --location)
 │   ├── sampler.py          # サンプル値 (hyper / csv / xlsx)
 │   ├── theme.py            # 画面の見た目 (デジタル庁デザインシステムのデザイントークン)
 │   ├── colors.py           # 色の計算 (コントラスト比・色覚の型ごとの見え方・色差 ΔE00)
@@ -210,6 +211,11 @@ flowchart LR
 | `<名前>.twbdoc/spec.*`, `findings.json`, `history.jsonl` | ワークブックの隣 | twbdoc | Live CI の出力。`review` が履歴を読む |
 
 出典 (`source`) は `"ai"` か `"human"` です。人がファイルを手で直したら `"human"` にします。
+
+「ワークブックの隣」「ワークブックのフォルダ」は、Studio では `GET /v0/workbook` の `location` を基準にします。
+ただし Studio で .twbx を開くと、`location` は展開した一時コピー (`TableauTemp\<数字>\<名前>.twb`) で、
+元の .twbx のパスは API から分かりません。`live/location.py` が一時コピーを判定し、その場合は一時フォルダを
+使わずに、利用者が `--location` で指定した .twbx を基準にします (指定が無ければ「分からない」として扱い、案内を出す)。
 
 ## 6. 意味の台帳と育てるループ
 
