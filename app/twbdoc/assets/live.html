@@ -26,16 +26,88 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding
 header h1 { font-size: 16px; margin: 0; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
 .dot.on { background: var(--ok); } .dot.off { background: var(--error); }
-.badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+.badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
 .badge.unsaved { color: var(--warning); border-color: var(--warning); }
 .badge.new { color: var(--new); border-color: var(--new); }
 .muted { color: var(--muted); }
 main { padding: 16px; max-width: 1280px; margin: 0 auto; }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; cursor: pointer; }
-.card.active { outline: 2px solid var(--accent); }
-.card .n { font-size: 28px; font-weight: 600; }
-.card.error .n { color: var(--error); } .card.warning .n { color: var(--warning); } .card.info .n { color: var(--info); }
+/* 件数の帯: 重要度 (形・色・文字) → 直前の変更 → 推移 */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.sevc { display: inline-flex; align-items: baseline; gap: 6px; font: inherit; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; color: var(--text); }
+.sevc b { font-size: 22px; line-height: 1.2; }
+.sevc.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sevc.error .ico, .sevc.error b { color: var(--error); }
+.sevc.warning .ico, .sevc.warning b { color: var(--warning); }
+.sevc.info .ico, .sevc.info b { color: var(--info); }
+.sevc.zero b, .sevc.zero .ico { color: var(--muted); }
+.delta { color: var(--muted); font-size: 13px; }
+.delta .up { color: var(--new); font-weight: 600; } .delta .down { color: var(--ok); font-weight: 600; }
+.trend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.trend polyline { fill: none; stroke: var(--warning); stroke-width: 1.5; }
+.trend circle { fill: var(--warning); }
+/* 監視タブ: 検出 (上) と変更履歴 (下) を 1 画面に */
+.mon { display: grid; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; height: var(--mon-h, 640px); }
+.mon > .panel { display: flex; flex-direction: column; min-height: 0; }
+.sec-h { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted);
+  margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.scroll { overflow: auto; min-height: 0; flex: 1 1 auto; }
+.grp { display: grid; grid-template-columns: 18px minmax(10em, 15em) 2.5em 1fr; align-items: start; gap: 8px;
+  padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.grp:last-child { border-bottom: none; }
+.grp .ico { font-size: 13px; line-height: 24px; }
+.grp.error .ico { color: var(--error); } .grp.warning .ico { color: var(--warning); } .grp.info .ico { color: var(--info); }
+.grp .cat { font-weight: 600; line-height: 24px; overflow-wrap: anywhere; }
+.grp .cnt { text-align: right; line-height: 24px; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.chip { font: inherit; font-size: 13px; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 1px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+.chip.open { border-color: var(--accent); background: var(--info-bg); }
+.chip .nb { color: var(--new); font-size: 11px; font-weight: 600; margin-left: 4px; }
+.detail { grid-column: 2 / -1; font-size: 13px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--bg); }
+.detail .hint { margin: 2px 0 4px; }
+.hist { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.hist:last-child { border-bottom: none; }
+.hist time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.hist .items { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
+.hist .it { overflow-wrap: anywhere; }
+.sign { font-weight: 600; margin-right: 2px; }
+.more { font: inherit; font-size: 12px; background: none; border: none; color: var(--accent); cursor: pointer; padding: 6px 12px; text-decoration: underline; }
+/* 依存関係タブ */
+.lin { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 480px; }
+.lin-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.lin-side input { margin: 8px; width: auto; }
+.lin-list { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: var(--mon-h, 640px); }
+.lin-list button { display: flex; gap: 6px; align-items: baseline; width: 100%; text-align: left; font: inherit; font-size: 13px;
+  background: none; border: none; border-left: 3px solid transparent; padding: 3px 10px; cursor: pointer; color: var(--text); overflow-wrap: anywhere; }
+.lin-list button.on { border-left-color: var(--accent); background: var(--info-bg); }
+.lin-list .k { color: var(--muted); font-size: 11px; white-space: nowrap; margin-left: auto; }
+.sev-ico.error { color: var(--error); } .sev-ico.warning { color: var(--warning); } .sev-ico.info { color: var(--info); }
+.lin-select { display: none; margin: 8px; font: inherit; }
+.lin-main { min-width: 0; display: flex; flex-direction: column; }
+.lin-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.seg button { font: inherit; font-size: 13px; padding: 2px 12px; border: 1px solid var(--accent); background: var(--panel); color: var(--accent); cursor: pointer; }
+.seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.seg button.on { background: var(--accent); color: var(--color-neutral-white); }
+.legend { color: var(--muted); font-size: 12px; }
+.graph { overflow: auto; padding: 12px; max-height: var(--mon-h, 640px); }
+.graph svg { display: block; }
+.graph text { font: 12px var(--font-family-sans); fill: var(--text); }
+.graph .edge { fill: none; stroke: var(--color-neutral-solid-gray-420); stroke-width: 1.2; }
+.graph .edge.hot { stroke: var(--accent); stroke-width: 1.8; }
+.graph .node { cursor: pointer; }
+.graph .node .sh { stroke-width: 1.2; }
+.graph .n-calc .sh { fill: var(--info-bg); stroke: var(--accent); }
+.graph .n-parameter .sh { fill: var(--panel); stroke: var(--new); }
+.graph .n-field .sh { fill: var(--bg); stroke: var(--color-neutral-solid-gray-420); }
+.graph .n-worksheet .sh { fill: var(--panel); stroke: var(--text); }
+.graph .node.focus .sh { stroke-width: 3; }
+.graph .mk.error { fill: var(--error); } .graph .mk.warning { fill: var(--warning); } .graph .mk.info { fill: var(--info); }
+.lin-info { border-top: 1px solid var(--line); padding: 8px 12px; font-size: 13px; }
+.lin-info pre { margin: 4px 0; padding: 6px 8px; background: var(--bg); border-radius: 4px; white-space: pre-wrap;
+  overflow-wrap: anywhere; font: 12px/1.5 var(--font-family-mono); max-height: 10em; overflow: auto; }
+.lin-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0 0; }
+.lin-info dt { color: var(--muted); } .lin-info dd { margin: 0; overflow-wrap: anywhere; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
 .tabs button { background: none; border: none; color: var(--muted); padding: 8px 12px; cursor: pointer; font: inherit;
   border-bottom: 2px solid transparent; }
@@ -52,9 +124,6 @@ tr:last-child td { border-bottom: none; }
 code { font-family: var(--font-family-mono); font-size: 12px; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
-.event { padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.event:last-child { border-bottom: none; }
-.event ul { margin: 4px 0 0; padding-left: 20px; }
 .added { color: var(--ok); } .removed { color: var(--error); } .changed { color: var(--warning); }
 .resolved { color: var(--ok); }
 .banner { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: none; }
@@ -63,16 +132,6 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
 .copy { font: inherit; font-size: 12px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line);
   background: var(--panel); color: var(--accent); cursor: pointer; white-space: nowrap; }
 .copy.done { color: var(--ok); border-color: var(--ok); }
-td .copy { margin-top: 4px; }
-.flist { list-style: none; margin: 0; padding: 0; }
-.fcard { padding: 8px 10px; border-bottom: 1px solid var(--line); }
-.fcard:last-child { border-bottom: none; }
-.fcard .top { display: flex; gap: 6px; align-items: center; }
-.fcard .tgt { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
-.fcard .top .copy { margin-left: auto; }
-.fcard .msg { margin-top: 2px; overflow-wrap: anywhere; }
-.fcard details { margin-top: 4px; font-size: 12px; color: var(--muted); }
-.fcard summary { cursor: pointer; }
 .speclink { display: none; padding: 16px; line-height: 2; }
 /* 編集 */
 .edit-sec { padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -107,9 +166,19 @@ html.narrow header h1 { font-size: 14px; white-space: nowrap; overflow: hidden; 
 html.narrow #source, html.narrow #hint { display: none; }
 html.narrow #updated { margin-left: 0; font-size: 11px; white-space: nowrap; }
 html.narrow main { padding: 8px 10px; }
-html.narrow .cards { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-html.narrow .card { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px; border-radius: 14px; }
-html.narrow .card .n { font-size: 14px; }
+html.narrow .strip { gap: 6px; margin-bottom: 8px; }
+html.narrow .sevc { padding: 2px 10px; border-radius: 14px; }
+html.narrow .sevc b { font-size: 14px; }
+html.narrow .trend { display: none; }
+html.narrow .mon { display: block; height: auto; }
+html.narrow .mon > .panel { margin-bottom: 8px; }
+html.narrow .grp { grid-template-columns: 16px 1fr 2em; padding: 6px 8px; }
+html.narrow .grp .chips, html.narrow .detail { grid-column: 1 / -1; }
+html.narrow .hist { grid-template-columns: 4.5em 1fr; padding: 4px 8px; }
+html.narrow .lin { display: block; }
+html.narrow .lin-side { border-right: none; border-bottom: 1px solid var(--line); }
+html.narrow .lin-side input, html.narrow .lin-list { display: none; }
+html.narrow .lin-select { display: block; }
 html.narrow .tabs { position: sticky; top: var(--header-h, 40px); z-index: 1; background: var(--bg);
   margin: 0 -10px 8px; padding: 0 10px; }
 html.narrow .tabs button { padding: 6px 8px; }
@@ -128,19 +197,26 @@ html.narrow #spec { display: none; }
 </header>
 <main>
   <div class="banner" id="banner"></div>
-  <div class="cards">
-    <div class="card error" data-sev="error"><div class="muted" data-i18n="error"></div><div class="n" id="n-error">0</div></div>
-    <div class="card warning" data-sev="warning"><div class="muted" data-i18n="warning"></div><div class="n" id="n-warning">0</div></div>
-    <div class="card info" data-sev="info"><div class="muted" data-i18n="info"></div><div class="n" id="n-info">0</div></div>
+  <div class="strip">
+    <button class="sevc error" type="button" data-sev="error"><span class="ico" aria-hidden="true">●</span><span data-i18n="error"></span><b id="n-error">0</b></button>
+    <button class="sevc warning" type="button" data-sev="warning"><span class="ico" aria-hidden="true">▲</span><span data-i18n="warning"></span><b id="n-warning">0</b></button>
+    <button class="sevc info" type="button" data-sev="info"><span class="ico" aria-hidden="true">■</span><span data-i18n="info"></span><b id="n-info">0</b></button>
+    <span class="delta" id="delta"></span>
+    <span class="trend" id="trend"></span>
   </div>
   <div class="tabs">
-    <button class="active" data-tab="findings" data-i18n="findings"></button>
-    <button data-tab="history" data-i18n="history"></button>
+    <button class="active" data-tab="monitor" data-i18n="monitor"></button>
+    <button data-tab="lineage" data-i18n="lineage"></button>
     <button data-tab="spec" data-i18n="spec"></button>
     <button data-tab="edit" data-i18n="edit"></button>
   </div>
-  <section id="tab-findings" class="panel table-wrap"></section>
-  <section id="tab-history" class="panel" hidden></section>
+  <section id="tab-monitor">
+    <div class="mon">
+      <section class="panel"><h2 class="sec-h"><span data-i18n="findings"></span><span id="find-count"></span></h2><div class="scroll" id="findings"></div></section>
+      <section class="panel"><h2 class="sec-h"><span data-i18n="history"></span></h2><div class="scroll" id="history"></div></section>
+    </div>
+  </section>
+  <section id="tab-lineage" class="panel" hidden></section>
   <section id="tab-spec" class="panel" hidden>
     <div class="speclink">
       <a id="spec-open" href="/spec.html" target="_blank" rel="noopener" data-i18n="openSpec"></a><br>
@@ -156,10 +232,16 @@ html.narrow #spec { display: none; }
   var I18N = {
     ja: { error: "エラー", warning: "警告", info: "情報", findings: "検出", history: "変更履歴", spec: "設計書",
       unsaved: "未保存の変更あり", connected: "接続中", disconnected: "未接続", updated: "最終更新 ",
-      severity: "重要度", rule: "ルール", target: "対象", message: "内容", none: "検出はありません 🎉",
-      waiting: "ワークブックを待っています…", isnew: "新規", initial: "監視開始", resolvedL: "解消: ",
-      newL: "新規の検出: ", noevents: "まだ変更はありません", studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
-      hintL: "修正のヒント", copy: "依頼文をコピー", copied: "コピーしました", copyManual: "次の文をコピーしてください:",
+      none: "検出なし", waiting: "ワークブックを待っています…", isnew: "新規", initial: "監視開始", noevents: "変更なし",
+      monitor: "監視", lineage: "依存関係", newN: "新規 {n}", resolvedN: "解消 {n}", lastChange: "直前の変更: ",
+      trendL: "推移 (エラー + 警告)", showAll: "すべて表示 ({n})", showLess: "最新 {n} 件だけ表示", toLineage: "依存関係で見る",
+      findCount: "{n} 件 / {g} 種類", filterOn: "絞り込み中: ",
+      search: "フィールドを探す", focusMode: "選んだフィールド", allMode: "全体", pick: "フィールドを選んでください。",
+      noLineage: "計算フィールドとパラメーターはありません。", formula: "計算式", dependsOn: "参照先", usedBy: "参照している計算フィールド",
+      usedIn: "使用しているワークシート", dsL: "データソース",
+      legend: "長方形 = 計算フィールド / 六角形 = パラメーター / 角丸 = データソースのフィールド / タブ = ワークシート",
+      nodeKinds: { calc: "計算", parameter: "パラメーター", field: "フィールド", worksheet: "ワークシート" }, studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
+      copy: "依頼文をコピー", copied: "コピーしました", copyManual: "次の文をコピーしてください:",
       openSpec: "設計書をブラウザで開く", copyUrl: "設計書の URL をコピー",
       prompt: "twbdoc-ci スキルで、次の指摘を直してください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
       catalogPrompt: "twbdoc-ci スキルで、台帳 (twbdoc-catalog.json) の定義に合わせて次の指摘を直してください。台帳そのものは変更しないでください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
@@ -181,10 +263,16 @@ html.narrow #spec { display: none; }
       editLoadFail: "編集の候補を読み込めませんでした: " },
     en: { error: "Errors", warning: "Warnings", info: "Info", findings: "Findings", history: "Changes", spec: "Documentation",
       unsaved: "Unsaved changes", connected: "Connected", disconnected: "Disconnected", updated: "Updated ",
-      severity: "Severity", rule: "Rule", target: "Target", message: "Message", none: "No findings 🎉",
-      waiting: "Waiting for the workbook…", isnew: "New", initial: "Started watching", resolvedL: "Resolved: ",
-      newL: "New findings: ", noevents: "No changes yet", studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
-      hintL: "How to fix", copy: "Copy request", copied: "Copied", copyManual: "Copy this text:",
+      none: "No findings", waiting: "Waiting for the workbook…", isnew: "New", initial: "Started watching", noevents: "No changes",
+      monitor: "Monitor", lineage: "Lineage", newN: "{n} new", resolvedN: "{n} resolved", lastChange: "Last change: ",
+      trendL: "Trend (errors + warnings)", showAll: "Show all ({n})", showLess: "Show the latest {n}", toLineage: "Show lineage",
+      findCount: "{n} findings / {g} kinds", filterOn: "Filtered: ",
+      search: "Find a field", focusMode: "Selected field", allMode: "Whole workbook", pick: "Choose a field.",
+      noLineage: "No calculated fields or parameters.", formula: "Formula", dependsOn: "Uses", usedBy: "Used by calculated fields",
+      usedIn: "Used on worksheets", dsL: "Data source",
+      legend: "rectangle = calculated field / hexagon = parameter / rounded = data source field / tab = worksheet",
+      nodeKinds: { calc: "Calc", parameter: "Parameter", field: "Field", worksheet: "Worksheet" }, studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
+      copy: "Copy request", copied: "Copied", copyManual: "Copy this text:",
       openSpec: "Open the documentation in the browser", copyUrl: "Copy the documentation URL",
       prompt: "Use the twbdoc-ci skill to fix this finding.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
       catalogPrompt: "Use the twbdoc-ci skill to fix this finding so that it follows the catalog (twbdoc-catalog.json). Do not change the catalog itself.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
@@ -205,7 +293,7 @@ html.narrow #spec { display: none; }
       staleServer: "Editing is not available because the Live CI server is still running the version from before the update. Close Live CI (live_ci.bat or twbdoc watch) and start it again.",
       editLoadFail: "Could not load the edit candidates: " }
   };
-  var L = I18N.ja, filter = null, lastVersion = -1, specVersion = -1, currentTab = "findings", state = null;
+  var L = I18N.ja, filter = null, lastVersion = -1, specVersion = -1, currentTab = "monitor", state = null;
   var TOKEN = (document.querySelector('meta[name="twbdoc-token"]') || {}).content || "";
   var EDIT_RULES = { "duplicate-formula": 1, "uncommented-complex-calc": 1, "comment-coverage": 1 };
   var editData = null, preview = null, notice = null, openCalc = null, calcFilter = "", busy = false, drafts = {};
@@ -255,87 +343,364 @@ html.narrow #spec { display: none; }
     return template.replace("{target}", f.target).replace("{message}", f.message)
       .replace("{rule}", f.rule).replace("{id}", f.id);
   }
-  function copyButton(f) {
-    var btn = el("button", { class: "copy", type: "button", text: L.copy, title: requestText(f) });
-    btn.addEventListener("click", function () { copyText(requestText(f), btn, L.copy); });
-    if (!EDIT_RULES[f.rule]) return btn;
-    var fix = el("button", { class: "copy", type: "button", text: L.fixHere });
-    fix.addEventListener("click", function () {
-      if (f.rule === "uncommented-complex-calc") calcFilter = f.target;
-      showTab("edit");
-    });
-    return el("span", { class: "row", style: "margin-top:0" }, [btn, fix]);
-  }
-
   function isNarrow() { return document.documentElement.classList.contains("narrow"); }
-
-  // 狭い表示: 表の代わりにカード (1 行目に重要度と対象、2 行目に内容、ヒントは折りたたみ)
-  function renderFindingCards(host, rows) {
-    var list = el("ul", { class: "flist" });
-    rows.forEach(function (f) {
-      var top = el("div", { class: "top" }, [
-        el("span", { class: "sev " + f.severity, text: L[f.severity] || f.severity }),
-        el("span", { class: "tgt", text: f.target }),
-        f.is_new ? el("span", { class: "badge new", text: L.isnew }) : null,
-        copyButton(f)
-      ]);
-      var card = el("li", { class: "fcard" }, [top, el("div", { class: "msg", text: f.message })]);
-      if (f.fix_hint) {
-        card.appendChild(el("details", {}, [el("summary", { text: L.hintL }), el("div", { text: f.fix_hint }),
-          el("div", {}, [el("code", { text: f.rule })])]));
-      }
-      list.appendChild(card);
-    });
-    host.appendChild(list);
+  function fmt(text, values) {
+    return Object.keys(values).reduce(function (s, k) { return s.split("{" + k + "}").join(values[k]); }, text);
   }
 
+  // --- 監視: 検出 (種類ごとに 1 行・対象はチップ・詳細はクリックで開く) -------------
+  var SEV_ORDER = { error: 0, warning: 1, info: 2 };
+  var SEV_ICON = { error: "●", warning: "▲", info: "■" };
+  var openFinding = null, showAllHistory = false, HISTORY_LIMIT = 20;
+
+  function lineageNodeFor(label) {
+    if (!lineageData) return null;
+    for (var i = 0; i < lineageData.nodes.length; i++) {
+      var n = lineageData.nodes[i];
+      if ((n.kind === "calc" || n.kind === "parameter") && n.label === label) return n;
+    }
+    return null;
+  }
+  function findingDetail(f) {
+    var copy = el("button", { class: "copy", type: "button", text: L.copy, title: requestText(f) });
+    copy.addEventListener("click", function () { copyText(requestText(f), copy, L.copy); });
+    var actions = el("div", { class: "row", style: "margin-top:2px" }, [copy, el("code", { class: "muted", text: f.rule })]);
+    if (EDIT_RULES[f.rule]) {
+      var fix = el("button", { class: "copy", type: "button", text: L.fixHere });
+      fix.addEventListener("click", function () {
+        if (f.rule === "uncommented-complex-calc") calcFilter = f.target;
+        showTab("edit");
+      });
+      actions.insertBefore(fix, actions.childNodes[1]);
+    }
+    var node = lineageNodeFor(f.target);
+    if (node) {
+      var go = el("button", { class: "copy", type: "button", text: L.toLineage });
+      go.addEventListener("click", function () { lineageFocus = node.id; lineageMode = "focus"; showTab("lineage"); });
+      actions.insertBefore(go, actions.childNodes[1]);
+    }
+    return el("div", { class: "detail" }, [
+      el("div", { text: f.message }),
+      f.fix_hint ? el("div", { class: "hint", text: "→ " + f.fix_hint }) : null,
+      actions
+    ]);
+  }
   function renderFindings() {
-    var host = document.getElementById("tab-findings");
+    var host = document.getElementById("findings");
     clear(host);
     var rows = state.findings.filter(function (f) { return !filter || f.severity === filter; });
+    var groups = {}, order = [];
+    rows.forEach(function (f) {
+      var key = f.category || f.rule;
+      if (!groups[key]) { groups[key] = { label: key, severity: f.severity, items: [] }; order.push(key); }
+      var g = groups[key];
+      if (SEV_ORDER[f.severity] < SEV_ORDER[g.severity]) g.severity = f.severity;
+      g.items.push(f);
+    });
+    order.sort(function (a, b) {
+      var ga = groups[a], gb = groups[b];
+      return (SEV_ORDER[ga.severity] - SEV_ORDER[gb.severity]) || (gb.items.length - ga.items.length) || (a < b ? -1 : 1);
+    });
+    var count = document.getElementById("find-count");
+    count.className = "muted";
+    count.textContent = state.workbook ? fmt(L.findCount, { n: rows.length, g: order.length })
+      + (filter ? " · " + L.filterOn + L[filter] : "") : "";
     if (!state.workbook) { host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
     if (!rows.length) { host.appendChild(el("div", { class: "empty", text: L.none })); return; }
-    if (isNarrow()) { renderFindingCards(host, rows); return; }
-    var tbody = el("tbody");
-    rows.forEach(function (f) {
-      var msg = el("td", {}, [el("div", { text: f.message })]);
-      if (f.fix_hint) msg.appendChild(el("div", { class: "hint", text: "→ " + f.fix_hint }));
-      msg.appendChild(copyButton(f));
-      var target = el("td", {}, [f.target]);
-      if (f.is_new) { target.appendChild(document.createTextNode(" ")); target.appendChild(el("span", { class: "badge new", text: L.isnew })); }
-      tbody.appendChild(el("tr", {}, [
-        el("td", {}, [el("span", { class: "sev " + f.severity, text: L[f.severity] || f.severity })]),
-        el("td", {}, [el("code", { text: f.rule })]),
-        target, msg
-      ]));
+    order.forEach(function (key) {
+      var g = groups[key];
+      var chips = el("div", { class: "chips" });
+      var detail = null;
+      g.items.forEach(function (f) {
+        var chip = el("button", { class: "chip" + (openFinding === f.id ? " open" : ""), type: "button", title: f.target + " — " + f.message },
+          [f.target, f.is_new ? el("span", { class: "nb", text: L.isnew }) : null]);
+        chip.setAttribute("aria-expanded", openFinding === f.id ? "true" : "false");
+        chip.addEventListener("click", function () { openFinding = openFinding === f.id ? null : f.id; renderFindings(); });
+        chips.appendChild(chip);
+        if (openFinding === f.id) detail = findingDetail(f);
+      });
+      var row = el("div", { class: "grp " + g.severity }, [
+        el("span", { class: "ico", text: SEV_ICON[g.severity] || "", title: L[g.severity] || g.severity }),
+        el("span", { class: "cat", text: g.label }),
+        el("span", { class: "cnt", text: String(g.items.length) }),
+        chips
+      ]);
+      if (detail) row.appendChild(detail);
+      host.appendChild(row);
     });
-    host.appendChild(el("table", {}, [
-      el("thead", {}, [el("tr", {}, [el("th", { text: L.severity }), el("th", { text: L.rule }), el("th", { text: L.target }), el("th", { text: L.message })])]),
-      tbody
+  }
+
+  // --- 監視: 変更履歴 (変更ごとに 1 行) ------------------------------------------
+  var SIGNS = { added: "+", removed: "−", changed: "~" };
+  function eventTime(at) {
+    var parts = (at || "").split("T");
+    return parts.length > 1 ? parts[1] : at;
+  }
+  function findingsTitle(list) {
+    return list.map(function (f) { return (f.category || f.rule) + ": " + f.target; }).join("\n");
+  }
+  function renderHistory() {
+    var host = document.getElementById("history");
+    clear(host);
+    var events = state.events || [];
+    if (!events.length) { host.appendChild(el("div", { class: "empty", text: L.noevents })); return; }
+    var shown = showAllHistory ? events : events.slice(0, HISTORY_LIMIT);
+    shown.forEach(function (ev) {
+      var items = el("div", { class: "items" });
+      if (ev.unsaved) items.appendChild(el("span", { class: "badge unsaved", text: L.unsaved }));
+      if (ev.initial) {
+        var s = ev.summary || {};
+        items.appendChild(el("span", { class: "it" }, [el("strong", { text: L.initial }), " ",
+          ["error", "warning", "info"].filter(function (k) { return s[k]; }).map(function (k) { return L[k] + " " + s[k]; }).join(" / ")]));
+      }
+      ev.changes.forEach(function (c) {
+        items.appendChild(el("span", { class: "it", title: L.kinds[c.kind] || c.kind }, [
+          el("span", { class: "sign " + c.kind, text: SIGNS[c.kind] || "" }),
+          (L.cats[c.category] || c.category) + " ", el("strong", { text: c.target }),
+          c.detail ? el("span", { class: "muted", text: " (" + c.detail + ")" }) : null
+        ]));
+      });
+      if (ev.new.length) items.appendChild(el("span", { class: "it removed", title: findingsTitle(ev.new), text: fmt(L.newN, { n: ev.new.length }) }));
+      if (ev.resolved.length) items.appendChild(el("span", { class: "it added", title: findingsTitle(ev.resolved), text: fmt(L.resolvedN, { n: ev.resolved.length }) }));
+      host.appendChild(el("div", { class: "hist" }, [el("time", { datetime: ev.at, title: ev.at.replace("T", " "), text: eventTime(ev.at) }), items]));
+    });
+    if (events.length > HISTORY_LIMIT) {
+      var more = el("button", { class: "more", type: "button",
+        text: showAllHistory ? fmt(L.showLess, { n: HISTORY_LIMIT }) : fmt(L.showAll, { n: events.length }) });
+      more.addEventListener("click", function () { showAllHistory = !showAllHistory; renderHistory(); });
+      host.appendChild(more);
+    }
+  }
+
+  // --- 件数の帯: 直前の変更と推移 ----------------------------------------------
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs, children) {
+    var node = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+  function renderStrip() {
+    ["error", "warning", "info"].forEach(function (s) {
+      var n = state.summary[s] || 0;
+      document.getElementById("n-" + s).textContent = n;
+      document.querySelector('.sevc[data-sev="' + s + '"]').classList.toggle("zero", !n);
+    });
+    var delta = document.getElementById("delta");
+    clear(delta);
+    var events = state.events || [];
+    var last = null;
+    for (var i = 0; i < events.length; i++) { if (!events[i].initial) { last = events[i]; break; } }
+    if (last && (last.new.length || last.resolved.length)) {
+      delta.appendChild(document.createTextNode(L.lastChange));
+      if (last.new.length) delta.appendChild(el("span", { class: "up", title: findingsTitle(last.new), text: fmt(L.newN, { n: last.new.length }) }));
+      if (last.new.length && last.resolved.length) delta.appendChild(document.createTextNode(" / "));
+      if (last.resolved.length) delta.appendChild(el("span", { class: "down", title: findingsTitle(last.resolved), text: fmt(L.resolvedN, { n: last.resolved.length }) }));
+    }
+    var trend = document.getElementById("trend");
+    clear(trend);
+    var points = events.slice().reverse().map(function (ev) { var s = ev.summary || {}; return (s.error || 0) + (s.warning || 0); });
+    if (points.length < 2) return;
+    var w = 120, h = 24, max = Math.max.apply(null, points.concat([1]));
+    var step = w / (points.length - 1);
+    var coords = points.map(function (v, i) { return (i * step).toFixed(1) + "," + (h - 2 - (v / max) * (h - 4)).toFixed(1); });
+    var lastXY = coords[coords.length - 1].split(",");
+    trend.appendChild(el("span", { text: L.trendL }));
+    trend.appendChild(svg("svg", { width: w + 4, height: h, viewBox: "-2 0 " + (w + 4) + " " + h, role: "img", "aria-label": L.trendL + ": " + points.join(", ") }, [
+      svg("polyline", { points: coords.join(" ") }),
+      svg("circle", { cx: lastXY[0], cy: lastXY[1], r: 2.5 })
     ]));
   }
 
-  function renderHistory() {
-    var host = document.getElementById("tab-history");
-    clear(host);
-    if (!state.events.length) { host.appendChild(el("div", { class: "empty", text: L.noevents })); return; }
-    state.events.forEach(function (ev) {
-      var box = el("div", { class: "event" }, [el("strong", { text: ev.at.replace("T", " ") }), " "]);
-      if (ev.unsaved) box.appendChild(el("span", { class: "badge unsaved", text: L.unsaved }));
-      if (ev.initial) box.appendChild(el("span", { class: "muted", text: " " + L.initial }));
-      var list = el("ul");
-      ev.changes.forEach(function (c) {
-        list.appendChild(el("li", {}, [
-          el("span", { class: c.kind, text: (L.kinds[c.kind] || c.kind) }), " ",
-          (L.cats[c.category] || c.category) + " ", el("strong", { text: c.target }),
-          c.detail ? el("span", { class: "muted", text: " — " + c.detail }) : null
-        ]));
-      });
-      if (ev.new.length) list.appendChild(el("li", {}, [el("span", { class: "badge new", text: L.newL.trim() }), " " + ev.new.map(function (f) { return f.rule + ": " + f.target; }).join(", ")]));
-      if (ev.resolved.length) list.appendChild(el("li", { class: "resolved", text: L.resolvedL + ev.resolved.map(function (f) { return f.rule + ": " + f.target; }).join(", ") }));
-      if (list.childNodes.length) box.appendChild(list);
-      host.appendChild(box);
+  // --- 依存関係: 選んだフィールドの上流・下流 / 全体 --------------------------------
+  var lineageData = null, lineageVersion = -1, lineageFocus = null, lineageMode = "focus", lineageQuery = "";
+  var NODE_W = 172, NODE_H = 30, COL_GAP = 64, ROW_GAP = 12;
+
+  function loadLineage() {
+    if (!state || lineageVersion === state.version) return;
+    fetch("/api/lineage", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      lineageData = d; lineageVersion = state.version;
+      if (lineageFocus && !nodeById(lineageFocus)) lineageFocus = null;
+      if (currentTab === "lineage") renderLineage();
+      if (openFinding) renderFindings();
+    }).catch(function () {});
+  }
+  function nodeById(id) {
+    if (!lineageData) return null;
+    for (var i = 0; i < lineageData.nodes.length; i++) if (lineageData.nodes[i].id === id) return lineageData.nodes[i];
+    return null;
+  }
+  function pickable() {
+    return lineageData.nodes.filter(function (n) { return n.kind === "calc" || n.kind === "parameter"; })
+      .sort(function (a, b) { return a.label.localeCompare(b.label); });
+  }
+  function neighbors() {
+    var up = {}, down = {};
+    lineageData.edges.forEach(function (e) {
+      (down[e[0]] = down[e[0]] || []).push(e[1]);
+      (up[e[1]] = up[e[1]] || []).push(e[0]);
     });
+    return { up: up, down: down };
+  }
+  // 選んだフィールドからの距離を列にする (上流は負、下流は正。ワークシートは右端)
+  function focusLayout(focus) {
+    var nb = neighbors(), col = {};
+    col[focus] = 0;
+    [[nb.up, -1], [nb.down, 1]].forEach(function (pair) {
+      var queue = [focus], seen = {};
+      seen[focus] = true;
+      while (queue.length) {
+        var id = queue.shift();
+        (pair[0][id] || []).forEach(function (next) {
+          if (seen[next]) return;
+          seen[next] = true;
+          if (!(next in col)) col[next] = col[id] + pair[1];
+          queue.push(next);
+        });
+      }
+    });
+    return col;
+  }
+  // 全体: 参照元のないものから数えた最長の距離を列にする
+  function wholeLayout() {
+    var nb = neighbors(), col = {}, visiting = {};
+    function depth(id) {
+      if (id in col) return col[id];
+      if (visiting[id]) return 0;
+      visiting[id] = true;
+      var d = 0;
+      (nb.up[id] || []).forEach(function (p) { d = Math.max(d, depth(p) + 1); });
+      visiting[id] = false;
+      col[id] = d;
+      return d;
+    }
+    lineageData.nodes.forEach(function (n) { depth(n.id); });
+    return col;
+  }
+  function shapeFor(kind) {
+    var w = NODE_W, h = NODE_H;
+    if (kind === "parameter") return svg("polygon", { class: "sh", points: [10, 0, w - 10, 0, w, h / 2, w - 10, h, 10, h, 0, h / 2].join(" ") });
+    if (kind === "field") return svg("rect", { class: "sh", width: w, height: h, rx: h / 2 });
+    // ワークシート: 左上に見出しの付いたタブ
+    if (kind === "worksheet") return svg("path", { class: "sh", d: "M0," + h + " V0 H" + (w * 0.4) + " L" + (w * 0.4 + 6) + ",5 H" + w + " V" + h + " Z" });
+    return svg("rect", { class: "sh", width: w, height: h, rx: 3 });
+  }
+  // 箱に収まるように切る (全角は半角 2 文字分として数える)
+  function clip(text, units) {
+    var used = 0;
+    for (var i = 0; i < text.length; i++) {
+      used += text.charCodeAt(i) > 0xff ? 2 : 1;
+      if (used > units) return text.slice(0, i) + "…";
+    }
+    return text;
+  }
+  function drawGraph(host) {
+    var col = lineageMode === "all" ? wholeLayout() : focusLayout(lineageFocus);
+    var ids = Object.keys(col);
+    var maxCol = -Infinity, minCol = Infinity;
+    ids.forEach(function (id) {
+      var n = nodeById(id);
+      if (n && n.kind !== "worksheet") { maxCol = Math.max(maxCol, col[id]); minCol = Math.min(minCol, col[id]); }
+    });
+    if (minCol === Infinity) { minCol = 0; maxCol = 0; }
+    ids.forEach(function (id) { if (nodeById(id).kind === "worksheet") col[id] = maxCol + 1; });
+    var columns = {};
+    ids.forEach(function (id) { (columns[col[id]] = columns[col[id]] || []).push(nodeById(id)); });
+    var pos = {}, height = 0, keys = Object.keys(columns).map(Number).sort(function (a, b) { return a - b; });
+    keys.forEach(function (c, ci) {
+      columns[c].sort(function (a, b) { return a.label.localeCompare(b.label); }).forEach(function (n, ri) {
+        pos[n.id] = { x: ci * (NODE_W + COL_GAP), y: ri * (NODE_H + ROW_GAP) };
+        height = Math.max(height, pos[n.id].y + NODE_H);
+      });
+    });
+    var width = keys.length * (NODE_W + COL_GAP) - COL_GAP;
+    var root = svg("svg", { width: width + 8, height: height + 8, viewBox: "-4 -4 " + (width + 8) + " " + (height + 8), role: "img", "aria-label": L.lineage });
+    lineageData.edges.forEach(function (e) {
+      var a = pos[e[0]], b = pos[e[1]];
+      if (!a || !b) return;
+      var x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2, mid = (x1 + x2) / 2;
+      var hot = lineageFocus && (e[0] === lineageFocus || e[1] === lineageFocus);
+      root.appendChild(svg("path", { class: "edge" + (hot ? " hot" : ""), d: "M" + x1 + "," + y1 + " C" + mid + "," + y1 + " " + mid + "," + y2 + " " + x2 + "," + y2 }));
+    });
+    ids.forEach(function (id) {
+      var n = nodeById(id), p = pos[id];
+      var title = svg("title");
+      title.textContent = n.label + (n.formula ? "\n" + n.formula : "");
+      var label = svg("text", { x: 12, y: NODE_H / 2 + (n.kind === "worksheet" ? 6 : 4) });
+      label.textContent = clip(n.label, n.severity ? 24 : 26);
+      var g = svg("g", { class: "node n-" + n.kind + (id === lineageFocus ? " focus" : ""), transform: "translate(" + p.x + "," + p.y + ")", tabindex: "0", role: "button" },
+        [title, shapeFor(n.kind), label, n.severity ? svg("circle", { class: "mk " + n.severity, cx: NODE_W - 8, cy: 8, r: 4 }) : null]);
+      if (n.kind !== "worksheet") {
+        var go = function () { lineageFocus = id; lineageMode = "focus"; renderLineage(); };
+        g.addEventListener("click", go);
+        g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+      }
+      root.appendChild(g);
+    });
+    host.appendChild(root);
+  }
+  function labelsOf(ids) {
+    var names = ids.map(function (id) { var n = nodeById(id); return n ? n.label : id; });
+    return names.length ? names.join(", ") : L.nothing;
+  }
+  function renderLineage() {
+    var host = document.getElementById("tab-lineage");
+    clear(host);
+    if (!lineageData) { loadLineage(); host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
+    var items = pickable();
+    if (!items.length) { host.appendChild(el("div", { class: "empty", text: L.noLineage })); return; }
+    if (!lineageFocus || !nodeById(lineageFocus)) lineageFocus = items[0].id;
+    // 左: 探す・一覧 (狭い表示ではプルダウン)
+    var input = el("input", { class: "filter-input", type: "search", placeholder: L.search, "aria-label": L.search });
+    input.value = lineageQuery;
+    var list = el("ul", { class: "lin-list" });
+    var select = el("select", { class: "lin-select", "aria-label": L.search });
+    function fillList() {
+      clear(list);
+      var q = lineageQuery.toLowerCase();
+      items.filter(function (n) { return !q || n.label.toLowerCase().indexOf(q) >= 0 || (n.formula || "").toLowerCase().indexOf(q) >= 0; })
+        .forEach(function (n) {
+          var b = el("button", { type: "button", class: n.id === lineageFocus ? "on" : "" }, [
+            n.severity ? el("span", { class: "sev-ico " + n.severity, text: SEV_ICON[n.severity], title: L[n.severity] }) : null,
+            el("span", { text: n.label }), el("span", { class: "k", text: L.nodeKinds[n.kind] })
+          ]);
+          b.addEventListener("click", function () { lineageFocus = n.id; lineageMode = "focus"; renderLineage(); });
+          list.appendChild(el("li", {}, [b]));
+        });
+    }
+    input.addEventListener("input", function () { lineageQuery = input.value; fillList(); });
+    items.forEach(function (n) {
+      var o = el("option", { value: n.id, text: n.label + " (" + L.nodeKinds[n.kind] + ")" });
+      if (n.id === lineageFocus) o.selected = true;
+      select.appendChild(o);
+    });
+    select.addEventListener("change", function () { lineageFocus = select.value; lineageMode = "focus"; renderLineage(); });
+    fillList();
+    // 右: 表示の切り替え・図・選んだフィールドの情報
+    var seg = el("div", { class: "seg", role: "group" });
+    [["focus", L.focusMode], ["all", L.allMode]].forEach(function (m) {
+      var b = el("button", { type: "button", class: lineageMode === m[0] ? "on" : "", text: m[1] });
+      b.setAttribute("aria-pressed", lineageMode === m[0] ? "true" : "false");
+      b.addEventListener("click", function () { lineageMode = m[0]; renderLineage(); });
+      seg.appendChild(b);
+    });
+    var graph = el("div", { class: "graph" });
+    var n = nodeById(lineageFocus), nb = neighbors();
+    var info = el("div", { class: "lin-info" }, [
+      el("strong", { text: n.label }), el("span", { class: "muted", text: " · " + L.nodeKinds[n.kind] + (n.datatype ? " · " + n.datatype : "") }),
+      n.formula ? el("pre", { text: n.formula }) : null,
+      el("dl", {}, [
+        el("dt", { text: L.dependsOn }), el("dd", { text: labelsOf(nb.up[n.id] || []) }),
+        el("dt", { text: L.usedBy }), el("dd", { text: labelsOf((nb.down[n.id] || []).filter(function (id) { return id.indexOf("w:") !== 0; })) }),
+        el("dt", { text: L.usedIn }), el("dd", { text: labelsOf((nb.down[n.id] || []).filter(function (id) { return id.indexOf("w:") === 0; })) })
+      ])
+    ]);
+    host.appendChild(el("div", { class: "lin" }, [
+      el("div", { class: "lin-side" }, [input, select, list]),
+      el("div", { class: "lin-main" }, [el("div", { class: "lin-bar" }, [seg, el("span", { class: "legend", text: L.legend })]), graph, info])
+    ]));
+    drawGraph(graph);
   }
 
   // --- 編集 (プレビュー → 適用 → 元に戻す) ---------------------------------------
@@ -516,7 +881,7 @@ html.narrow #spec { display: none; }
     var hint = document.getElementById("hint");
     hint.hidden = st.source !== "file"; hint.textContent = L.fileHint;
     document.getElementById("updated").textContent = state.updated_at ? L.updated + state.updated_at.replace("T", " ") : "";
-    ["error", "warning", "info"].forEach(function (s) { document.getElementById("n-" + s).textContent = state.summary[s] || 0; });
+    renderStrip();
     var banner = document.getElementById("banner");
     var msg = state.error || st.error;
     banner.style.display = msg ? "block" : "none"; banner.textContent = msg || "";
@@ -528,20 +893,28 @@ html.narrow #spec { display: none; }
     document.getElementById("spec").src = "/spec.html?v=" + state.version;
   }
 
-  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); loadEdit(); setHeaderHeight(); }
+  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); loadEdit(); loadLineage(); setHeaderHeight(); }
 
   // 幅 600px 未満 (Studio のパネルなど) は狭い表示に切り替える
   var narrowQuery = window.matchMedia ? window.matchMedia("(max-width: 599px)") : null;
   function setHeaderHeight() {
     var header = document.querySelector("header");
     document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+    // 監視タブは、検出と変更履歴を画面の高さに収める (それぞれの中でスクロール)
+    var mon = document.querySelector(".mon");
+    var top = mon.getBoundingClientRect().top;
+    if (mon.offsetParent !== null || top > 0) {
+      var h = Math.max(360, window.innerHeight - (top > 0 ? top : 200) - 16);
+      document.documentElement.style.setProperty("--mon-h", h + "px");
+    }
   }
   function applyNarrow() {
     var narrow = !!(narrowQuery && narrowQuery.matches);
     if (narrow === isNarrow()) return;
     document.documentElement.classList.toggle("narrow", narrow);
     setHeaderHeight();
-    if (state) renderFindings();
+    if (state) { renderFindings(); renderHistory(); }
+    if (currentTab === "lineage" && lineageData) renderLineage();
   }
 
   function load() {
@@ -551,19 +924,25 @@ html.narrow #spec { display: none; }
     }).catch(function () {});
   }
 
-  document.querySelectorAll(".card").forEach(function (card) {
-    card.addEventListener("click", function () {
-      var sev = card.getAttribute("data-sev");
+  document.querySelectorAll(".sevc").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var sev = button.getAttribute("data-sev");
       filter = filter === sev ? null : sev;
-      document.querySelectorAll(".card").forEach(function (c) { c.classList.toggle("active", c.getAttribute("data-sev") === filter); });
+      document.querySelectorAll(".sevc").forEach(function (c) {
+        var on = c.getAttribute("data-sev") === filter;
+        c.classList.toggle("active", on); c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      if (currentTab !== "monitor") showTab("monitor");
       if (state) renderFindings();
     });
   });
   function showTab(tab) {
     currentTab = tab;
     document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-tab") === tab); });
-    ["findings", "history", "spec", "edit"].forEach(function (t) { document.getElementById("tab-" + t).hidden = t !== currentTab; });
+    ["monitor", "lineage", "spec", "edit"].forEach(function (t) { document.getElementById("tab-" + t).hidden = t !== currentTab; });
     if (state) refreshSpec();
+    if (tab === "monitor") setHeaderHeight();
+    if (tab === "lineage") { renderLineage(); loadLineage(); }
     if (tab === "edit") { renderEdit(); loadEdit(); }
   }
   document.querySelectorAll(".tabs button").forEach(function (btn) {

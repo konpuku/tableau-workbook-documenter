@@ -144,7 +144,7 @@ sequenceDiagram
             R-->>W: notify over SSE (/events)
         end
     end
-    W->>R: GET /api/state, /spec.html
+    W->>R: GET /api/state, /api/lineage, /spec.html
 ```
 
 - Discovery: `%LOCALAPPDATA%\Tableau\Tableau\ExternalApi\<pid>.json` (non-localhost URLs are
@@ -157,6 +157,13 @@ sequenceDiagram
 - The server listens on `127.0.0.1` only. It writes to the workbook only when a person presses Apply in **Edit** (4.3.1). For a saved workbook it writes
   `spec.md`, `spec.html`, `findings.json` and `history.jsonl` to `<name>.twbdoc/`.
 - Without Studio it falls back to watching the saved file's modification time.
+- The page (`assets/live.html`) has four tabs: **Monitor**, **Lineage**, **Documentation** and **Edit**.
+  - Monitor: a strip of counts (severity, new/resolved in the last change, trend), then findings (one row per
+    kind, `Finding.category`, with targets as chips) above the change history.
+  - Lineage: nodes (calculated fields, parameters, fields, worksheets) and edges from `GET /api/lineage`
+    (`lineage_graph` in `renderers/lineage.py`), drawn as SVG in the page, either around the selected field or for
+    the whole workbook.
+  - History entries for new and resolved findings carry `category`; removed items keep their previous display name.
 
 #### 4.3.1 Editing (merging duplicates, formula comments)
 

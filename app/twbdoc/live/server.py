@@ -4,6 +4,7 @@
     GET /events         Server-Sent Events。状態が変わると "update" を送る
     GET /api/state      状態 (接続・検出・変更履歴)
     GET /api/findings   CI レポート (python -m twbdoc check --format json と同形式)
+    GET /api/lineage    依存関係タブのノードとエッジ (renderers/lineage.py の lineage_graph)
     GET /spec.html      最新の設計書 HTML
     GET /spec.md        最新の設計書 Markdown
     GET /api/edit       編集の候補 (計算フィールド・重複のまとまり・元に戻せるか)
@@ -67,6 +68,8 @@ def make_handler(
                 self._send_json(runner.snapshot_state())
             elif path == "/api/findings":
                 self._send_json(runner.report())
+            elif path == "/api/lineage":
+                self._send_json(runner.lineage())
             elif path == "/spec.html":
                 body = runner.spec("html") or "<p>waiting for the workbook…</p>"
                 self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))

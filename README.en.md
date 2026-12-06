@@ -178,15 +178,25 @@ asks you to choose a saved workbook and watches that file instead, updating each
 save. You can also drop a `.twbx` / `.twb` on `live_ci.bat`. `python -m twbdoc studio-status`
 reports whether Tableau Studio is reachable (exit code 0, or 6 if not).
 
-The dashboard shows findings (with a "New" badge for ones the last edit introduced),
-a change history (fields, sheets and dashboards added, removed or changed; findings
-new or resolved) and the latest documentation. Files are written to `<name>.twbdoc/`
+The dashboard has four tabs:
+
+- **Monitor**: a strip with the counts by severity, the findings new and resolved in the last change
+  and a small trend line; below it, the findings (one row per kind, with each target as a chip; click a
+  chip for the message, the hint and the buttons) above the change history (one line per change).
+- **Lineage**: pick a calculated field or parameter to see the fields and parameters it uses, the
+  calculated fields that use it and the worksheets it is on, with its formula. "Whole workbook" draws
+  everything. A finding's "Show lineage" button opens it here.
+- **Documentation**: the latest documentation.
+- **Edit**: fix calculated fields in place (below).
+
+Files are written to `<name>.twbdoc/`
 next to the workbook (`spec.md`, `spec.html`, `findings.json`, `history.jsonl`), so the
 spec can be versioned in Git alongside the workbook. Access is local only, and the workbook
 changes only when you press Apply in the **Edit** tab (below).
 Each finding has a "Copy request" button that copies a request to paste into the Tableau
-Agent chat. Below 600px wide (the side pane, or a narrow browser window) the counts fit on
-one line, findings show as cards and the documentation opens in the browser.
+Agent chat. Below 600px wide (the side pane, or a narrow browser window) the findings and the
+history are stacked, the lineage field list becomes a drop-down and the documentation opens in
+the browser.
 
 Agent edition: `install_skill.bat` also registers a workspace extension in
 `Documents\My Tableau Repository\Packages`. Open **twbdoc Live CI** from the **Extensions**

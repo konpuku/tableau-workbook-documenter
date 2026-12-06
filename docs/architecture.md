@@ -139,7 +139,7 @@ sequenceDiagram
             R-->>W: SSE (/events) で更新を通知
         end
     end
-    W->>R: GET /api/state, /spec.html
+    W->>R: GET /api/state, /api/lineage, /spec.html
 ```
 
 - Studio の発見: `%LOCALAPPDATA%\Tableau\Tableau\ExternalApi\<pid>.json` (localhost 以外の URL は無視)。トークンは表示しない。
@@ -148,6 +148,10 @@ sequenceDiagram
 - `notes.json` と台帳は更新時刻を見ていて、変わればワークブックが同じでも作り直します。
 - サーバーは `127.0.0.1` だけで待ち受けます。書き込むのは **編集** (4.3.1) で人が適用を押したときだけです。保存済みのワークブックなら `<名前>.twbdoc/` に `spec.md`・`spec.html`・`findings.json`・`history.jsonl` を書きます。
 - Studio がなければ、保存済みファイルの更新時刻を監視する方式に切り替えます。
+- 画面 (`assets/live.html`) のタブは **監視**・**依存関係**・**設計書**・**編集** です。
+  - 監視: 件数の帯 (重要度・直前の変更の新規/解消・推移) の下に、検出 (種類 = `Finding.category` ごとに 1 行、対象はチップ) と変更履歴を上下に並べます。
+  - 依存関係: `GET /api/lineage` (`renderers/lineage.py` の `lineage_graph`) のノード (計算フィールド・パラメーター・フィールド・ワークシート) とエッジを、画面の中で SVG に描きます。選んだフィールドの上流・下流と、ワークブック全体を切り替えられます。
+  - 変更履歴の新規・解消には `category` を付け、削除した項目は前回の表示名で出します。
 
 #### 4.3.1 編集 (重複の統合・式の解説コメント)
 
