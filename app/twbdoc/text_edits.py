@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 
 from .edits import EditError, EditResult, parse, serialize
@@ -26,10 +27,12 @@ PARAGRAPH_BREAK = "Æ\n"
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _LAYOUT_ZONE = re.compile(r"^(layout-|empty$|unknown$|blank$)")
 
-# 足すテキストの高さ (px): 余白 + 1 行の高さ × 行数。全角 1 文字の幅は 14px とみなす
+# 足すテキストの高さ (px): 余白 + 1 行の高さ × 行数。1 文字の幅は全角 14px、半角 7px とみなす
 TEXT_PADDING_PX = 16
 LINE_HEIGHT_PX = 20
-CHAR_WIDTH_PX = 14
+WIDE_CHAR_PX = 14
+NARROW_CHAR_PX = 7
+MIN_LINE_PX = 280
 MAX_TEXT_HEIGHT_PX = 240
 DEFAULT_DASHBOARD_PX = (1000, 800)
 # キャプションのカードを新しく置くときの右の帯の幅 (px)
@@ -277,9 +280,17 @@ def _dashboard_px(dashboard: ET.Element) -> tuple[int, int]:
 
 def _text_height_px(dashboard: ET.Element, container: ET.Element, text: str) -> int:
     width_px = _dashboard_px(dashboard)[0] * int(container.get("w", "100000") or 100000) / 100000
-    per_line = max(20, int(width_px // CHAR_WIDTH_PX))
-    lines = sum(max(1, math.ceil(len(line) / per_line)) for line in text.split("\n"))
+    width_px = max(MIN_LINE_PX, width_px)
+    lines = sum(max(1, math.ceil(_text_width_px(line) / width_px)) for line in text.split("\n"))
     return min(MAX_TEXT_HEIGHT_PX, TEXT_PADDING_PX + LINE_HEIGHT_PX * lines)
+
+
+def _text_width_px(line: str) -> int:
+    """1 行の文章の幅 (px) の目安。全角 (日本語など) は半角の 2 倍。"""
+    return sum(
+        WIDE_CHAR_PX if unicodedata.east_asian_width(char) in ("W", "F") else NARROW_CHAR_PX
+        for char in line
+    )
 
 
 def _px_to_units(dashboard: ET.Element, px: int) -> int:

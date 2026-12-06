@@ -203,6 +203,18 @@ class TestDashboardText:
         ]
         assert heights == ["56", "240"]
 
+    def test_英字は全角の半分の幅で数える(self) -> None:
+        # 幅 1000px: 英字 100 文字 (700px) は 1 行、日本語 100 文字 (1400px) は 2 行
+        xml = _xml(dashboard=VERTICAL.format(first=""))
+        heights = [
+            next(
+                z for z in _root(set_dashboard_text(xml, "Commission", text).xml).iter("zone")
+                if z.get("type-v2") == "text"
+            ).get("fixed-size")
+            for text in ("a" * 100, "あ" * 100)
+        ]
+        assert heights == ["36", "56"]
+
     def test_一番上が横並びなら縦のコンテナーで包む(self) -> None:
         xml = _xml(dashboard=HORIZONTAL)
         result = set_dashboard_text(xml, "Overview", "Filter by region on the right.")
