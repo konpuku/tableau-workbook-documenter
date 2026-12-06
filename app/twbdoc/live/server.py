@@ -4,6 +4,7 @@
     GET /events         Server-Sent Events。状態が変わると "update" を送る
     GET /api/state      状態 (接続・検出・変更履歴)
     GET /api/findings   CI レポート (python -m twbdoc check --format json と同形式)
+    GET /api/lineage    依存関係タブのノードとエッジ (renderers/lineage.py の lineage_graph)
     GET /spec.html      最新の設計書 HTML
     GET /spec.md        最新の設計書 Markdown
     GET /api/edit       編集の候補 (計算フィールド・重複のまとまり・元に戻せるか)
@@ -67,6 +68,8 @@ def make_handler(
                 self._send_json(runner.snapshot_state())
             elif path == "/api/findings":
                 self._send_json(runner.report())
+            elif path == "/api/lineage":
+                self._send_json(runner.lineage())
             elif path == "/spec.html":
                 body = runner.spec("html") or "<p>waiting for the workbook…</p>"
                 self._send(200, "text/html; charset=utf-8", body.encode("utf-8"))
@@ -87,6 +90,16 @@ def make_handler(
                 "/api/edit/undo": lambda body: editor.undo(),
                 "/api/edit/cancel": lambda body: editor.cancel(),
             }
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MAX_POST_BYTES:
+                self.close_connection = True
+                self._send_json({"ok": False, "error": "bad request"}, 400)
+                return
+            # 断る場合も本文は先に読み切る (読み残すと Windows では接続が中断され、応答が届かない)
+            raw = self.rfile.read(length)
             if not self._host_allowed() or not self._write_allowed():
                 self._send_json({"ok": False, "error": "forbidden"}, 403)
                 return
@@ -94,14 +107,7 @@ def make_handler(
                 self._send_json({"ok": False, "error": "not found"}, 404)
                 return
             try:
-                length = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                length = -1
-            if length < 0 or length > MAX_POST_BYTES:
-                self._send_json({"ok": False, "error": "bad request"}, 400)
-                return
-            try:
-                body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                body = json.loads(raw.decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
                 body = None
             if not isinstance(body, dict):

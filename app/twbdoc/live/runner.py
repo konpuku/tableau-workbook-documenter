@@ -28,6 +28,7 @@ from ..notes import load_notes, notes_path_for
 from ..parsers import parse_workbook
 from ..renderers import render
 from ..renderers.html import render_html
+from ..renderers.lineage import lineage_graph
 from .source import Snapshot, Source
 from .studio import StudioError
 
@@ -60,6 +61,8 @@ class LiveState:
     events: list[dict] = field(default_factory=list)
     spec_markdown: str = ""
     spec_html: str = ""
+    # 依存関係タブのノードとエッジ (/api/lineage。state には含めない)
+    lineage: dict = field(default_factory=dict)
     out_dir: str = ""
     # 使っている台帳 ({"path", "entries", "certified"})。無ければ None
     catalog: dict | None = None
@@ -80,6 +83,17 @@ class LiveState:
             "out_dir": self.out_dir,
             "catalog": self.catalog,
         }
+
+
+def _event_finding(finding: Finding) -> dict:
+    """変更履歴に載せる検出 (画面は category を短い見出しに使う)。"""
+    return {
+        "id": finding.id,
+        "rule": finding.rule,
+        "category": finding.category,
+        "target": finding.target,
+        "severity": finding.severity,
+    }
 
 
 class LiveRunner:
@@ -106,6 +120,8 @@ class LiveRunner:
         self._prev_findings: tuple[Finding, ...] | None = None
         self._last_out = ""
         self._prev_sheet_ids: dict[str, str] | None = None
+        # 削除した項目も表示名で履歴に出すため、前回の表示名を持つ
+        self._prev_labels: dict[str, str] = {}
         # notes.json だけが変わったときも設計書を作り直すため、最後の取得結果と更新時刻を持つ
         self._last_snap: Snapshot | None = None
         self._notes_mtime: float | None = None
@@ -213,10 +229,11 @@ class LiveRunner:
         findings = run_checks(workbook, t, extra, self.config, catalog)
         current = snapshot(workbook)
         sheet_renames = renames_from_ids(self._prev_sheet_ids, snap.sheet_ids)
+        labels = labels_for(workbook)
         changes = diff_snapshots(
             self._prev_snapshot,
             current,
-            labels_for(workbook),
+            {**self._prev_labels, **labels},
             t,
             renames={"worksheet": sheet_renames, "dashboard": sheet_renames},
         )
@@ -238,8 +255,8 @@ class LiveRunner:
             "unsaved": snap.unsaved,
             "initial": self._prev_snapshot is None,
             "changes": [c.to_dict() for c in changes],
-            "new": [{"id": f.id, "rule": f.rule, "target": f.target, "severity": f.severity} for f in new],
-            "resolved": [{"id": f.id, "rule": f.rule, "target": f.target, "severity": f.severity} for f in resolved],
+            "new": [_event_finding(f) for f in new],
+            "resolved": [_event_finding(f) for f in resolved],
             "summary": count_by_severity(findings),
         }
         report = to_report_dict(snap.title, findings, snap.fetched_at, snap.source)
@@ -247,6 +264,8 @@ class LiveRunner:
         self._prev_snapshot = current
         self._prev_findings = findings
         self._prev_sheet_ids = snap.sheet_ids
+        self._prev_labels = labels
+        lineage = lineage_graph(workbook, findings)
         with self.changed:
             state = self.state
             state.workbook = snap.title
@@ -258,6 +277,7 @@ class LiveRunner:
                 state.events = [event, *state.events][:MAX_EVENTS]
             state.spec_markdown = markdown
             state.spec_html = html
+            state.lineage = lineage
             state.status = self.source.status()
             state.error = ""
             state.out_dir = self._last_out
@@ -319,6 +339,11 @@ class LiveRunner:
     def spec(self, kind: str) -> str:
         with self.changed:
             return self.state.spec_html if kind == "html" else self.state.spec_markdown
+
+    def lineage(self) -> dict:
+        """依存関係タブ用のノードとエッジ (まだ解析していなければ空)。"""
+        with self.changed:
+            return {"version": self.state.version, **(self.state.lineage or {"nodes": [], "edges": []})}
 
     def report(self) -> dict:
         with self.changed:

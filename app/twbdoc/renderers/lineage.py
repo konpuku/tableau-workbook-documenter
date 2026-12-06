@@ -1,4 +1,7 @@
-"""計算フィールドのリネージュ (依存関係) を Mermaid で描画する。
+"""計算フィールドのリネージュ (依存関係)。
+
+- render_lineage_mermaid: 設計書の Mermaid 図
+- lineage_graph: Live CI の依存関係タブ用のノードとエッジ (/api/lineage。図は画面が描く)
 
 ノード形状: 長方形 = 計算フィールド / 六角形 = パラメーター / 丸角 = データソース列
 エッジ: 参照元 --> 参照先 (データの流れる方向)
@@ -7,6 +10,7 @@
 from __future__ import annotations
 
 import re
+from typing import Iterable
 
 from ..i18n import JA, Translator
 from ..model import Workbook
@@ -107,6 +111,126 @@ def render_lineage_mermaid(
             ]
         )
     return lines
+
+
+KIND_CALC = "calc"
+KIND_PARAMETER = "parameter"
+KIND_FIELD = "field"
+KIND_WORKSHEET = "worksheet"
+
+_SEVERITY_RANK = {"error": 3, "warning": 2, "info": 1}
+
+
+def lineage_graph(workbook: Workbook, findings: Iterable = ()) -> dict:
+    """Live CI の依存関係タブ用に、フィールドのつながりをノードとエッジで返す。
+
+    - ノード: 計算フィールド・パラメーター・データソースのフィールド・ワークシート
+    - エッジ: [参照される側, 参照する側] (データの流れる方向)。ワークシートへのエッジは、
+      そのシートが直接使うもの (使っている計算フィールドの参照先を除いたもの) から引く
+    - severity: そのノードを対象にした検出のうち最も重いもの (無ければ "")
+
+    findings は target と severity を持つもの (ci.rules.Finding) の並び。
+    """
+    calcs = {calc.name: calc for calc in workbook.calculated_fields}
+    params = {parameter.name: parameter for parameter in workbook.parameters}
+    fields = {
+        field.name: field
+        for datasource in workbook.datasources
+        for field in datasource.fields
+        if not field.is_calculated
+    }
+    severities = _severity_by_label(findings)
+
+    nodes: dict[str, dict] = {}
+    edges: list[list[str]] = []
+
+    def node_id(name: str) -> str:
+        if name in calcs:
+            return "c:" + name
+        if name in params:
+            return "p:" + name
+        return "f:" + name
+
+    def ensure(name: str) -> str:
+        key = node_id(name)
+        if key in nodes:
+            return key
+        if name in calcs:
+            calc = calcs[name]
+            nodes[key] = _node(key, name, calc.display_name, KIND_CALC, severities,
+                               formula=calc.formula, datasource=calc.datasource,
+                               role=calc.role, datatype=calc.datatype)
+        elif name in params:
+            parameter = params[name]
+            nodes[key] = _node(key, name, parameter.display_name, KIND_PARAMETER, severities,
+                               datatype=parameter.datatype)
+        else:
+            field = fields.get(name)
+            label = field.display_name if field else name.strip("[]")
+            nodes[key] = _node(key, name, label, KIND_FIELD, severities,
+                               role=field.role if field else "",
+                               datatype=field.datatype if field else "")
+        return key
+
+    for calc in workbook.calculated_fields:
+        target = ensure(calc.name)
+        for dependency in calc.depends_on:
+            edges.append([ensure(dependency), target])
+    for parameter in workbook.parameters:
+        ensure(parameter.name)
+
+    for sheet in workbook.worksheets:
+        used = [name for name in sheet.used_columns if name in calcs or name in params or name in fields]
+        if not used:
+            continue
+        # 使っている計算フィールドの参照先は、計算フィールド経由で使われているだけなので除く
+        indirect = {dep for name in used if name in calcs for dep in _all_dependencies(name, calcs)}
+        direct = [name for name in used if name not in indirect]
+        if not direct:
+            continue
+        key = "w:" + sheet.name
+        nodes[key] = _node(key, sheet.name, sheet.name, KIND_WORKSHEET, severities)
+        for name in direct:
+            edges.append([ensure(name), key])
+
+    unique_edges = list(dict.fromkeys(tuple(edge) for edge in edges))
+    return {"nodes": list(nodes.values()), "edges": [list(edge) for edge in unique_edges]}
+
+
+def _node(key: str, name: str, label: str, kind: str, severities: dict[str, str], **extra: str) -> dict:
+    node = {
+        "id": key, "name": name, "label": label, "kind": kind,
+        "formula": "", "datasource": "", "role": "", "datatype": "",
+        "severity": "" if kind == KIND_FIELD else severities.get(label, ""),
+    }
+    node.update(extra)
+    return node
+
+
+def _severity_by_label(findings: Iterable) -> dict[str, str]:
+    """検出の対象名 → 最も重い重要度。「A, B」のように複数を並べた対象は分けて数える。"""
+    result: dict[str, str] = {}
+    for finding in findings:
+        target = str(getattr(finding, "target", ""))
+        severity = str(getattr(finding, "severity", ""))
+        for label in {target, *(part.strip() for part in target.split(", "))}:
+            if label and _SEVERITY_RANK.get(severity, 0) > _SEVERITY_RANK.get(result.get(label, ""), 0):
+                result[label] = severity
+    return result
+
+
+def _all_dependencies(name: str, calcs: dict) -> set[str]:
+    """計算フィールドがたどって参照するものすべて (循環しても止まる)。"""
+    seen: set[str] = set()
+    stack = list(calcs[name].depends_on)
+    while stack:
+        current = stack.pop()
+        if current in seen or current == name:
+            continue
+        seen.add(current)
+        if current in calcs:
+            stack.extend(calcs[current].depends_on)
+    return seen
 
 
 def _escape(label: str) -> str:

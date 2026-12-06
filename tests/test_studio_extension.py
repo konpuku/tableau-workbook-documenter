@@ -61,11 +61,40 @@ class TestLiveHtmlNarrow:
     def test_幅_600px_未満で狭い表示に切り替える(self) -> None:
         html = self._html()
         assert 'matchMedia("(max-width: 599px)")' in html
-        assert "html.narrow .cards" in html and "html.narrow .tabs" in html
+        assert "html.narrow .strip" in html and "html.narrow .tabs" in html
+        # 監視は上下に積み、依存関係の一覧はプルダウンにする
+        assert "html.narrow .mon { display: block; height: auto; }" in html
+        assert "html.narrow .lin-select { display: block; }" in html
 
-    def test_狭い表示では検出をカードにし_ヒントを折りたたむ(self) -> None:
+    def test_タブは監視_依存関係_設計書_編集(self) -> None:
         html = self._html()
-        assert "renderFindingCards" in html and 'el("details"' in html
+        assert re.findall(r'data-tab="(\w+)"', html) == ["monitor", "lineage", "spec", "edit"]
+        for tab in ("monitor", "lineage", "spec", "edit"):
+            assert f'id="tab-{tab}"' in html
+
+    def test_監視タブに検出と変更履歴を同時に出す(self) -> None:
+        html = self._html()
+        monitor = html[html.index('id="tab-monitor"'):html.index('id="tab-lineage"')]
+        assert 'id="findings"' in monitor and 'id="history"' in monitor
+
+    def test_検出は種類ごとにまとめ_詳細はクリックで開く(self) -> None:
+        html = self._html()
+        assert "f.category || f.rule" in html  # 種類 (category) ごとの行
+        assert 'class: "chip' in html and "findingDetail(f)" in html
+
+    def test_依存関係タブは_api_lineage_を使う(self) -> None:
+        html = self._html()
+        assert 'fetch("/api/lineage"' in html
+        assert "focusLayout" in html and "wholeLayout" in html
+        # 更新前のサーバー (/api/lineage が 404) では、待機中のままにせず起動し直すよう案内する
+        assert "lineageStale = r.status === 404" in html and "L.lineageStale" in html
+
+    def test_日本語と英語の文言のキーがそろっている(self) -> None:
+        html = self._html()
+        ja = html[html.index("    ja: {"):html.index("    en: {")]
+        en = html[html.index("    en: {"):html.index("  var L = I18N.ja")]
+        key = re.compile(r"(?:^|[{,]\s*)(\w+): ", re.M)
+        assert sorted(set(key.findall(ja))) == sorted(set(key.findall(en)))
 
     def test_設計書はブラウザで開くリンクにする(self) -> None:
         html = self._html()
