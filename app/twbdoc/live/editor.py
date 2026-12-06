@@ -1,6 +1,7 @@
 """Live CI の編集: プレビュー → 人の確認 → 検査 → 適用 → 元に戻す。
 
-XML の書き換えは twbdoc/edits.py、Tableau への書き込みは External Client API
+XML の書き換えは twbdoc/edits.py (計算フィールド) と twbdoc/text_edits.py (キャプション・
+ダッシュボードの説明)、Tableau への書き込みは External Client API
 (live/studio.py) が行う。ここでは次の約束を守る。
 
 - 書き込むのは Tableau Studio に接続しているときだけ (保存済みファイルの監視では編集しない)
@@ -16,12 +17,40 @@ import secrets
 import threading
 from dataclasses import dataclass
 
-from .. import edits
+from .. import edits, text_edits
 from ..edits import EditError
 from ..errors import InvalidFileError
 from ..i18n import Translator
 from ..notes import is_stale, load_notes
+from ..parsers import parse_workbook
+from ..parsers.dashboards import description_zone
 from .studio import StudioError
+
+
+def _texts(root, title: str, notes) -> tuple[list[dict], list[dict]]:
+    """キャプションとダッシュボードの説明の候補 (いまの文章と、notes.json の文章)。"""
+    workbook = parse_workbook(root, title or "")
+    sheets = []
+    for sheet in workbook.worksheets:
+        item = {
+            "name": sheet.name,
+            "caption": sheet.caption,
+            "shown": sheet.caption_shown,
+            "dashboards": list(sheet.dashboards),
+        }
+        note = notes.worksheets.get(sheet.name) if notes else None
+        if note is not None and note.caption:
+            item["note"] = {"text": note.caption, "source": note.source}
+        sheets.append(item)
+    dashboards = []
+    for dashboard in workbook.dashboards:
+        zone = description_zone(dashboard)
+        item = {"name": dashboard.name, "description": zone.text if zone is not None else ""}
+        note = notes.dashboards.get(dashboard.name) if notes else None
+        if note is not None and note.description:
+            item["note"] = {"text": note.description, "source": note.source}
+        dashboards.append(item)
+    return sheets, dashboards
 
 
 @dataclass(frozen=True)
@@ -76,7 +105,7 @@ class LiveEditor:
         except (EditError, StudioError) as error:
             enabled, reason = False, str(error)
         snap = self.runner.last_snapshot()
-        calcs, groups = [], []
+        calcs, groups, sheets, dashboards = [], [], [], []
         if snap is not None:
             try:
                 root, _ = edits.parse(snap.xml)
@@ -97,6 +126,7 @@ class LiveEditor:
                 groups = [
                     g.to_dict() for g in edits.duplicate_groups(root, self.runner.current_catalog(), t)
                 ]
+                sheets, dashboards = _texts(root, snap.title, notes)
         with self._lock:
             applied = self._applied
         return {
@@ -104,6 +134,8 @@ class LiveEditor:
             "reason": reason,
             "calcs": calcs,
             "duplicates": groups,
+            "sheets": sheets,
+            "dashboards": dashboards,
             "undo": applied.summary if applied else None,
         }
 
@@ -127,6 +159,14 @@ class LiveEditor:
         if kind == "comment":
             result = edits.set_comment(
                 xml, datasource, str(request.get("name") or ""), str(request.get("comment") or ""), t
+            )
+        elif kind == "caption":
+            result = text_edits.set_sheet_caption(
+                xml, str(request.get("sheet") or ""), str(request.get("text") or ""), t
+            )
+        elif kind == "dashboard_text":
+            result = text_edits.set_dashboard_text(
+                xml, str(request.get("dashboard") or ""), str(request.get("text") or ""), t
             )
         elif kind == "merge":
             result = edits.merge(

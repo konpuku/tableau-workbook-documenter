@@ -151,6 +151,7 @@ iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0;
 .calc textarea { width: 100%; min-height: 72px; font: 14px/1.5 var(--font-family-sans); padding: 6px 8px;
   border: 1px solid var(--color-neutral-solid-gray-600); border-radius: 4px; }
 .note { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.note.lines { white-space: pre-line; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
 .btn { font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 6px; cursor: pointer;
   border: 1px solid var(--accent); background: var(--panel); color: var(--accent); }
@@ -270,6 +271,12 @@ html.narrow #spec { display: none; }
       pvWarn: "適用すると、Tableau で開いているワークブックが書き換わります (保存はしません)。直後なら [元に戻す] か、Tableau の [編集] > [元に戻す] で戻せます。",
       apply: "適用", cancel: "やめる", applied: "適用しました: ", undone: "元に戻しました。", undoneDiff: "元に戻しましたが、内容が適用前と一致しません。Tableau の画面で確かめてください。",
       working: "処理しています…",
+      txtTitle: "説明とキャプション (アクセシビリティ)", txtLead: "ダッシュボードの説明と、ワークシートのキャプションを書き込みます。スクリーンリーダーの利用者は、これでビューの内容と使い方を知ります。notes.json の文章 (twbdoc-a11y スキルの下書きを承認したものなど) を初期値にします。",
+      dashL: "ダッシュボード", sheetL: "ワークシート", curText: "今の文章", onDash: "配置先: {d}", capHidden: " (キャプションの表示はオフ)",
+      noteText: "notes.json の文章 ({src})", differs: "ワークブックの文章と notes.json の文章が違います", writeText: "文章を書く", noTexts: "ダッシュボードもワークシートもありません。",
+      pvCaption: "キャプションの変更", pvDesc: "ダッシュボードの説明の変更", showOn: "[キャプションを表示] もオンにします。",
+      inserted: "ダッシュボードの一番上 (タイトルの次) に、高さを固定したテキストオブジェクトを足します。ほかのオブジェクトは少し下に詰まります。",
+      deviceSame: "スマホ用などのデバイスレイアウトは変わりません。",
       staleServer: "Live CI のサーバーが更新前のまま動いているため、編集を使えません。Live CI (live_ci.bat や twbdoc watch) をいったん閉じて、起動し直してください。",
       editLoadFail: "編集の候補を読み込めませんでした: " },
     en: { error: "Errors", warning: "Warnings", info: "Info", findings: "Findings", history: "Changes", spec: "Documentation",
@@ -303,13 +310,23 @@ html.narrow #spec { display: none; }
       pvWarn: "Applying changes the workbook open in Tableau (it is not saved). Right afterwards you can use Undo here or Edit > Undo in Tableau.",
       apply: "Apply", cancel: "Cancel", applied: "Applied: ", undone: "Undone.", undoneDiff: "Undone, but the workbook does not match its state before the edit. Check it in Tableau.",
       working: "Working…",
+      txtTitle: "Descriptions and captions (accessibility)", txtLead: "Write dashboard descriptions and worksheet captions. Screen reader users learn what a view shows and how to use it from them. Text in notes.json (such as approved drafts from the twbdoc-a11y skill) is offered as the starting text.",
+      dashL: "Dashboard", sheetL: "Worksheet", curText: "Current text", onDash: "On: {d}", capHidden: " (caption hidden)",
+      noteText: "Text in notes.json ({src})", differs: "The workbook text differs from notes.json", writeText: "Write text", noTexts: "No dashboards or worksheets.",
+      pvCaption: "Change the caption", pvDesc: "Change the dashboard description", showOn: "Show Caption is turned on as well.",
+      inserted: "A fixed-height text object is added at the top of the dashboard (below the title). Other objects move down slightly.",
+      deviceSame: "Device layouts (such as phone) are not changed.",
       staleServer: "Editing is not available because the Live CI server is still running the version from before the update. Close Live CI (live_ci.bat or twbdoc watch) and start it again.",
       editLoadFail: "Could not load the edit candidates: " }
   };
   var L = I18N.ja, filter = null, lastVersion = -1, specVersion = -1, currentTab = "monitor", state = null;
   var TOKEN = (document.querySelector('meta[name="twbdoc-token"]') || {}).content || "";
-  var EDIT_RULES = { "duplicate-formula": 1, "uncommented-complex-calc": 1, "comment-coverage": 1 };
+  var EDIT_RULES = { "duplicate-formula": 1, "uncommented-complex-calc": 1, "comment-coverage": 1,
+    "a11y-dashboard-description": 1, "a11y-reading-order": 1, "a11y-sheet-caption": 1 };
+  // 説明とキャプションの指摘から開く項目 (openCalc と同じ鍵)
+  var TEXT_RULES = { "a11y-dashboard-description": "text:dash:", "a11y-reading-order": "text:dash:", "a11y-sheet-caption": "text:sheet:" };
   var editData = null, preview = null, notice = null, openCalc = null, calcFilter = "", busy = false, drafts = {};
+  var scrollToOpen = false;
   // 編集の候補を読み込めなかった理由 (null なら読み込めている)
   var editFail = null;
   // サーバーがトークンを差し込んでいなければ、更新前のサーバーが新しい画面を配っている
@@ -382,6 +399,7 @@ html.narrow #spec { display: none; }
       var fix = el("button", { class: "copy", type: "button", text: L.fixHere });
       fix.addEventListener("click", function () {
         if (f.rule === "uncommented-complex-calc") calcFilter = f.target;
+        if (TEXT_RULES[f.rule]) { openCalc = TEXT_RULES[f.rule] + f.target; preview = null; scrollToOpen = true; }
         showTab("edit");
       });
       actions.insertBefore(fix, actions.childNodes[1]);
@@ -845,6 +863,15 @@ html.narrow #spec { display: none; }
       box.appendChild(el("pre", { text: s.before }));
       box.appendChild(el("div", { class: "note", text: L.after }));
       box.appendChild(el("pre", { text: s.after }));
+    } else if (s.kind === "caption" || s.kind === "dashboard_text") {
+      box.appendChild(el("h2", { text: (s.kind === "caption" ? L.pvCaption : L.pvDesc) + ": " + s.target }));
+      box.appendChild(el("div", { class: "note", text: L.before }));
+      box.appendChild(el("pre", { text: s.before || L.noneC }));
+      box.appendChild(el("div", { class: "note", text: L.after }));
+      box.appendChild(el("pre", { text: s.after }));
+      if (s.kind === "caption" && !s.shown_before && s.shown_after) box.appendChild(el("p", { text: L.showOn }));
+      if (s.inserted) box.appendChild(el("p", { text: L.inserted }));
+      if (s.device_layouts) box.appendChild(el("p", { text: L.deviceSame }));
     } else {
       box.appendChild(el("h2", { text: L.pvMerge }));
       box.appendChild(el("ul", {}, [
@@ -930,6 +957,49 @@ html.narrow #spec { display: none; }
     host.appendChild(sec);
   }
 
+  // 説明とキャプション: notes.json の文章を初期値にして、プレビュー → 適用
+  function renderTexts(host, d) {
+    var sec = el("div", { class: "edit-sec" }, [el("h2", { text: L.txtTitle }), el("p", { text: L.txtLead })]);
+    var items = (d.dashboards || []).map(function (x) {
+      return { key: "text:dash:" + x.name, label: L.dashL, name: x.name, current: x.description, note: x.note, extra: "",
+        request: function (text) { return { kind: "dashboard_text", dashboard: x.name, text: text }; } };
+    });
+    // ダッシュボードに置いたシートを先に並べる
+    var sheets = (d.sheets || []).slice().sort(function (a, b) { return (b.dashboards.length ? 1 : 0) - (a.dashboards.length ? 1 : 0); });
+    sheets.forEach(function (x) {
+      items.push({ key: "text:sheet:" + x.name, label: L.sheetL, name: x.name, current: x.caption, note: x.note,
+        extra: (x.dashboards.length ? L.onDash.replace("{d}", x.dashboards.join(", ")) : "") + (x.caption && !x.shown ? L.capHidden : ""),
+        request: function (text) { return { kind: "caption", sheet: x.name, text: text }; } });
+    });
+    if (!items.length) sec.appendChild(el("div", { class: "muted", text: L.noTexts }));
+    items.forEach(function (it) {
+      var box = el("div", { class: "calc" }, [el("div", { class: "name", text: it.label + ": " + it.name })]);
+      if (it.extra) box.appendChild(el("div", { class: "note", text: it.extra }));
+      box.appendChild(el("div", { class: "note lines", text: L.curText + ": " + (it.current || L.noneC) }));
+      if (it.note) {
+        box.appendChild(el("div", { class: "note", text: L.noteText.replace("{src}", L.src[it.note.source] || it.note.source) }));
+        if (it.note.text !== it.current) box.appendChild(el("div", { class: "blocked", text: L.differs }));
+      }
+      if (openCalc === it.key) {
+        var area = el("textarea", { "aria-label": L.writeText + ": " + it.name });
+        // 入力中の文面は、画面の更新で消さない。なければ notes.json、次に今の文章
+        area.value = it.key in drafts ? drafts[it.key] : (it.note ? it.note.text : it.current || "");
+        area.addEventListener("input", function () { drafts[it.key] = area.value; });
+        box.appendChild(area);
+        box.appendChild(el("div", { class: "row" }, [
+          button(L.preview, "primary", function () { startPreview(it.request(area.value)); }),
+          button(L.cancel, "", function () { openCalc = null; delete drafts[it.key]; renderEdit(); })
+        ]));
+      } else {
+        var w = button(L.writeText, "", function () { openCalc = it.key; preview = null; renderEdit(); });
+        w.disabled = busy || !d.enabled;
+        box.appendChild(el("div", { class: "row" }, [w]));
+      }
+      sec.appendChild(box);
+    });
+    host.appendChild(sec);
+  }
+
   function renderEdit() {
     var host = document.getElementById("tab-edit");
     if (currentTab !== "edit") return;
@@ -961,6 +1031,10 @@ html.narrow #spec { display: none; }
     if (preview) renderPreview(host);
     renderGroups(host, d);
     renderCalcs(host, d);
+    renderTexts(host, d);
+    // 指摘の「編集で直す」から開いた項目を見える位置に
+    var opened = scrollToOpen && host.querySelector(".calc textarea");
+    if (opened) { scrollToOpen = false; opened.scrollIntoView({ block: "center" }); }
   }
 
   function renderHeader() {

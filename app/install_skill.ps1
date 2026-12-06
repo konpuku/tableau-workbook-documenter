@@ -1,4 +1,4 @@
-﻿# twbdoc のスキル (app\skills 配下のすべて: twbdoc-ci, twbdoc-explain, twbdoc-review) を
+﻿# twbdoc のスキル (app\skills 配下のすべて: twbdoc-ci, twbdoc-explain, twbdoc-review, twbdoc-a11y) を
 # Tableau Agent (Tableau Studio) にインストールし、Live CI のパネル (ワークスペース拡張機能、
 # app\studio_extension) を My Tableau Repository\Packages に登録する。
 # 通常は 1 つ上のフォルダの install_skill.bat を使ってください。

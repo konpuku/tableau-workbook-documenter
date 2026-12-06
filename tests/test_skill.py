@@ -151,11 +151,12 @@ EXPLAIN = SKILL.parents[1] / "twbdoc-explain" / "SKILL.md"
 
 
 REVIEW = SKILL.parents[1] / "twbdoc-review" / "SKILL.md"
+A11Y = SKILL.parents[1] / "twbdoc-a11y" / "SKILL.md"
 LAUNCHER = r'"<this skill folder>\..\twbdoc-ci\scripts\run_ci.cmd"'
 
 
 
-@pytest.mark.parametrize("path", [EXPLAIN, REVIEW], ids=["explain", "review"])
+@pytest.mark.parametrize("path", [EXPLAIN, REVIEW, A11Y], ids=["explain", "review", "a11y"])
 def test_追加スキルの_frontmatter_と区切り線(path: Path) -> None:
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == "---" and lines[1] == f"name: {path.parent.name}"
@@ -204,3 +205,25 @@ def test_説明スキルは_twbdoc_ci_の起動ファイルで_notes_を使う()
     import json
 
     parse_notes(json.loads(sample))
+
+
+def test_アクセシビリティスキルは_notes_に下書きし_編集タブで書き込む() -> None:
+    import json
+
+    from twbdoc.ci.a11y_rules import RULE_DASHBOARD_DESCRIPTION, RULE_READING_ORDER, RULE_SHEET_CAPTION
+    from twbdoc.notes import parse_notes
+
+    text = A11Y.read_text(encoding="utf-8")
+    for command in ("notes status", "export", "notes apply --draft"):
+        assert f"{LAUNCHER} {command}" in text, command
+    # 人が書いた文章を守り、承認前に保存せず、ワークブックは利用者が Live CI で書き込む
+    assert "--source human" in text and "approve" in text
+    assert "Do not change the workbook yourself" in text and "Live CI Edit tab" in text
+    for rule in (RULE_DASHBOARD_DESCRIPTION, RULE_READING_ORDER, RULE_SHEET_CAPTION):
+        assert f"`{rule}`" in text, rule
+    # export のキーと合わせる
+    for key in ("objects", "description", "caption", "caption_shown", "color_encodings"):
+        assert f"`{key}`" in text, key
+    block = text[text.index("```json") + len("```json"):]
+    notes = parse_notes(json.loads(block[: block.index("```")]))
+    assert notes.dashboards and notes.worksheets

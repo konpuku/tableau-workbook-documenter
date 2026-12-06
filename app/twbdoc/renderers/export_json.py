@@ -16,12 +16,14 @@ from ..i18n import JA, Translator
 from ..model import (
     CalculatedField,
     ColorEncoding,
+    Dashboard,
     DashboardAction,
     Datasource,
     TableCalc,
     Workbook,
     WorksheetFilter,
 )
+from ..parsers.dashboards import description_zone, reading_order
 from ..promotion import Classification, classify_workbook
 from .markdown import build_caption_map
 
@@ -94,6 +96,7 @@ def build_export(
                 "fields": [index.ref(name) for name in sheet.used_columns],
                 "filters": [_filter(f, caption_map, t) for f in sheet.filters],
                 "caption": sheet.caption,
+                "caption_shown": sheet.caption_shown,
                 # 色に置いたフィールドと色 (アクセシビリティの提案の材料。parsers/colors.py)
                 "color_encodings": [
                     _color_encoding(encoding, caption_map, t)
@@ -116,6 +119,10 @@ def build_export(
                     "max_width": dash.size.maxwidth,
                     "max_height": dash.size.maxheight,
                 },
+                # 先頭の説明のテキスト (無ければ空)。Live CI の編集で書き換える対象
+                "description": _description(dash),
+                # スクリーンリーダーの読み上げ順に並べたオブジェクト (アクセシビリティの説明の材料)
+                "objects": _objects(dash, caption_map, t),
             }
             for dash in workbook.dashboards
         ],
@@ -124,6 +131,27 @@ def build_export(
         ],
         "actions": [_action(a) for a in workbook.actions],
     }
+
+
+def _description(dashboard: Dashboard) -> str:
+    zone = description_zone(dashboard)
+    return zone.text if zone is not None else ""
+
+
+def _objects(dashboard: Dashboard, caption_map: dict[str, str], t: Translator) -> list[dict]:
+    objects = []
+    for zone in reading_order(dashboard):
+        item: dict = {"type": zone.zone_type}
+        if zone.name:
+            item["name"] = zone.name
+        if zone.param:
+            item["field"] = humanize_field_ref(zone.param, caption_map, t)
+        if zone.mode:
+            item["mode"] = zone.mode
+        if zone.text:
+            item["text"] = zone.text
+        objects.append(item)
+    return objects
 
 
 def _color_encoding(encoding: ColorEncoding, caption_map: dict[str, str], t: Translator) -> dict:

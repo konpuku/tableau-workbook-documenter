@@ -319,6 +319,8 @@ class Worksheet:
     used_columns: tuple[str, ...] = ()
     table_calcs: tuple[PillTableCalc, ...] = ()
     caption: str = ""
+    # ワークシートの [キャプションを表示] がオンか (<window> の <card type='caption'>)
+    caption_shown: bool = False
 
 
 @dataclass(frozen=True)
