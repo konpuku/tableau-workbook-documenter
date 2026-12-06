@@ -233,8 +233,9 @@ menu in Tableau Studio to see the dashboard in a side pane while `live_ci.bat` r
 8765; while it is stopped the pane explains how to start it). The pane only displays the
 dashboard (including the **Edit** tab).
 
-**Edit: fix calculated fields in place.** While connected to Tableau Studio, the **Edit** tab (or
-"Fix in Edit" on duplicate-formula and uncommented-formula findings) changes the open workbook:
+**Edit: fix calculated fields and descriptions in place.** While connected to Tableau Studio, the
+**Edit** tab (or "Fix in Edit" on duplicate-formula, uncommented-formula, missing dashboard description
+and missing caption findings) changes the open workbook:
 
 - **Merge duplicate calculated fields**: fields with the same formula in the same data source become
   one. Choose the one to keep (the catalog's certified name is suggested, otherwise the most used one);
@@ -243,6 +244,11 @@ dashboard (including the **Edit** tab).
 - **Formula comments**: write an explanation as `//` comments at the top of the formula (replacing the
   current top comment). You type the text; a description in `notes.json` (written by a person, or a
   twbdoc-explain draft you approved) is offered as the starting text. twbdoc never writes the text itself.
+- **Descriptions and captions (accessibility)**: write dashboard descriptions and worksheet captions,
+  which screen reader users rely on. Text in `notes.json` (such as approved twbdoc-a11y drafts) is the
+  starting text. A dashboard description replaces the first text object (after the title); if there is
+  none, a fixed-height text object is added at the top and the other objects move down slightly. Device
+  layouts (such as phone) are not changed. A caption also turns on Worksheet > Show Caption.
 
 Every edit is **previewed** first (formulas before and after, worksheets and fields that move) and is
 written only when you press **Apply**. The workbook is fetched again just before writing and the edit
@@ -266,7 +272,8 @@ Exit codes: 0 pass, 1 parse error, 2 input error, 5 findings at or above `--fail
 `inconsistent-font-family`, `naming-convention`, `naming-kind-mismatch`, `naming-whitespace`,
 `magic-number`, and the accessibility rules `a11y-text-contrast`, `a11y-color-vision`,
 `a11y-color-only`, `a11y-too-many-colors`, `a11y-small-font`, `a11y-filter-control`,
-`a11y-hover-action`, `a11y-reading-order`, `a11y-dashboard-description`, `a11y-all-caps-title`.
+`a11y-hover-action`, `a11y-reading-order`, `a11y-dashboard-description`, `a11y-all-caps-title`,
+`a11y-sheet-caption`.
 Tune them with a `.twbdoc.json` (`rules`, `ignore`, `fail_on`)
 next to the workbook.
 
@@ -322,8 +329,8 @@ python -m twbdoc export --studio                 # the workbook open in Tableau 
 ```
 
 Agent edition: double-click `install_skill.bat` to install the Tableau Agent skills
-**twbdoc-ci** (CI checks), **twbdoc-explain** (descriptions) and **twbdoc-review**
-(pre-publish review).
+**twbdoc-ci** (CI checks), **twbdoc-explain** (descriptions), **twbdoc-review**
+(pre-publish review) and **twbdoc-a11y** (accessibility).
 The skill runs with the Python found at install time (the bundled Python first), so it
 works from the distributed zip on PCs without Python. After
 `/reload-skills`, ask the agent to "run the CI check": it explains each finding, proposes
@@ -336,6 +343,12 @@ Ask the agent to "describe the dashboards and calculated fields" and **twbdoc-ex
 drafts the purpose of the workbook and each dashboard, how to read them, what each
 calculated field means and a glossary, shows the drafts, and saves only what you approve
 to `notes.json`.
+Ask the agent to "make this accessible" or "write captions" and **twbdoc-a11y** explains
+the `a11y-*` findings, drafts dashboard descriptions (purpose, how to read, how to use
+the filters and legends, keyboard use) and worksheet captions, and saves only what you
+approve to `notes.json`; you then write them into the workbook from the Live CI **Edit**
+tab after a preview. Alt text for images is not handled, because where Tableau stores it
+in the workbook is not known.
 
 When generating documentation, twbdoc includes the descriptions in
 `<name>.twbdoc\notes.json` next to the workbook, if the file exists (workbook purpose and
@@ -345,7 +358,9 @@ AI-written descriptions are labelled "AI-written description" with a request to 
 them. Each item has `"source": "ai"` or `"human"`; change it to `"human"` when you edit
 `notes.json` by hand, and the skill never overwrites it. Calculated field descriptions
 keep a hash of the formula they describe, and are flagged as possibly out of date when
-the formula changes (comments and spacing are ignored).
+the formula changes (comments and spacing are ignored). A dashboard's `description` and a
+worksheet's `caption` (in `worksheets`) are the texts the Live CI Edit tab writes into
+the workbook for accessibility.
 
 ```bash
 python -m twbdoc notes status book.twbx                     # what has a description (JSON)

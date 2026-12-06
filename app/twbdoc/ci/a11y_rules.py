@@ -13,7 +13,7 @@ from __future__ import annotations
 import itertools
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING
 
 from ..colors import (
     CVD_KINDS,
@@ -26,6 +26,7 @@ from ..colors import (
 from ..fieldref import humanize_field_ref
 from ..i18n import Translator
 from ..model import COLOR_CATEGORICAL, ColorEncoding, TextStyle, Workbook, Zone
+from ..parsers.dashboards import ZONE_TYPE_TEXT, ZONE_TYPE_TITLE, reading_order, walk_zones
 from ..parsers.text_styles import SOURCE_FORMAT, TEXT_ROLE_TOOLTIP
 from .style_rules import FORMAT_PREFIX, role_key, role_label
 
@@ -44,6 +45,7 @@ RULE_HOVER_ACTION = "a11y-hover-action"
 RULE_READING_ORDER = "a11y-reading-order"
 RULE_DASHBOARD_DESCRIPTION = "a11y-dashboard-description"
 RULE_ALL_CAPS_TITLE = "a11y-all-caps-title"
+RULE_SHEET_CAPTION = "a11y-sheet-caption"
 
 A11Y_RULE_IDS = (
     RULE_TEXT_CONTRAST,
@@ -56,6 +58,13 @@ A11Y_RULE_IDS = (
     RULE_READING_ORDER,
     RULE_DASHBOARD_DESCRIPTION,
     RULE_ALL_CAPS_TITLE,
+    RULE_SHEET_CAPTION,
+)
+
+# 説明・キャプションは Live CI の編集タブでも書ける (edits.set_dashboard_text / set_sheet_caption)
+LIVE_EDIT_HINT = (
+    "Live CI の編集タブでも、プレビューしてから書き込めます。",
+    " You can also preview and write it from the Live CI Edit tab.",
 )
 
 # 書式を直す Tableau MCP ツール (色・フォント)
@@ -74,9 +83,6 @@ _FILTER_MODE_LABELS = {
     "pattern": ("ワイルドカード一致", "wildcard match"),
 }
 _RANGE_LABEL = ("範囲のスライダー", "range slider")
-
-# ゾーンのうち、読み上げ順の判定で飛ばすもの (レイアウトのコンテナー・空白)
-_LAYOUT_ZONE = re.compile(r"^(layout-|empty$|unknown$|blank$)")
 
 # 役割の名前 (style_rules.ROLE_LABELS に無いもの)
 _EXTRA_ROLE_LABELS = {
@@ -112,6 +118,7 @@ def accessibility_findings(
     findings.extend(_reading_order(workbook, t))
     findings.extend(_dashboard_descriptions(workbook, t))
     findings.extend(_all_caps_titles(workbook, t))
+    findings.extend(_sheet_captions(workbook, t))
     return findings
 
 
@@ -398,12 +405,6 @@ def _too_many_colors(workbook: Workbook, t: Translator, config: AccessibilityCon
 # --- ダッシュボード・操作 --------------------------------------------------------------
 
 
-def _walk(zones: Iterable[Zone]):
-    for zone in zones:
-        yield zone
-        yield from _walk(zone.children)
-
-
 def _control_label(zone: Zone, workbook: Workbook, t: Translator) -> str:
     if zone.zone_type == "paramctrl":
         for parameter in workbook.parameters:
@@ -417,7 +418,7 @@ def _filter_controls(workbook: Workbook, t: Translator) -> list[Finding]:
 
     findings: dict[str, Finding] = {}
     for dashboard in workbook.dashboards:
-        for zone in _walk(dashboard.zones):
+        for zone in walk_zones(dashboard.zones):
             if zone.zone_type not in ("filter", "paramctrl"):
                 continue
             mode_pair = _FILTER_MODE_LABELS.get(zone.mode)
@@ -483,8 +484,8 @@ def _reading_order(workbook: Workbook, t: Translator) -> list[Finding]:
 
     findings: list[Finding] = []
     for dashboard in workbook.dashboards:
-        first = next((z for z in _walk(dashboard.zones) if not _LAYOUT_ZONE.match(z.zone_type)), None)
-        if first is None or first.zone_type in ("title", "text"):
+        objects = reading_order(dashboard)
+        if not objects or objects[0].zone_type in (ZONE_TYPE_TITLE, ZONE_TYPE_TEXT):
             continue
         findings.append(
             _make(
@@ -499,8 +500,9 @@ def _reading_order(workbook: Workbook, t: Translator) -> list[Finding]:
                     "in the order they were added.",
                 ),
                 t(
-                    "ダッシュボードのタイトルを表示するか、説明のテキストオブジェクトを最初に置いてください。",
-                    "Show the dashboard title, or put a description text object first.",
+                    "ダッシュボードのタイトルを表示するか、説明のテキストオブジェクトを最初に置いてください。"
+                    + LIVE_EDIT_HINT[0],
+                    "Show the dashboard title, or put a description text object first." + LIVE_EDIT_HINT[1],
                 ),
             )
         )
@@ -522,12 +524,38 @@ def _dashboard_descriptions(workbook: Workbook, t: Translator) -> list[Finding]:
                 "and legends.",
             ),
             t(
-                "テキストオブジェクトを追加し、ダッシュボードの最初に置いてください。",
-                "Add a text object and place it first on the dashboard.",
+                "テキストオブジェクトを追加し、ダッシュボードの最初に置いてください。" + LIVE_EDIT_HINT[0],
+                "Add a text object and place it first on the dashboard." + LIVE_EDIT_HINT[1],
             ),
         )
         for dashboard in workbook.dashboards
-        if not any(zone.zone_type == "text" and zone.text for zone in _walk(dashboard.zones))
+        if not any(zone.zone_type == ZONE_TYPE_TEXT and zone.text for zone in walk_zones(dashboard.zones))
+    ]
+
+
+def _sheet_captions(workbook: Workbook, t: Translator) -> list[Finding]:
+    """ダッシュボードに置いたワークシートに、キャプションの文章がない。"""
+    from .rules import SEVERITY_INFO, _make
+
+    return [
+        _make(
+            RULE_SHEET_CAPTION,
+            SEVERITY_INFO,
+            t("キャプションがない", "No caption"),
+            sheet.name,
+            t(
+                "キャプションがありません。スクリーンリーダーの利用者は、キャプションでビューの内容を知ります。",
+                "The sheet has no caption. Screen reader users rely on captions to learn what a view shows.",
+            ),
+            t(
+                "ビューが示すことと読み方を 1〜2 文でキャプションに書き、[ワークシート] > [キャプションを表示] を"
+                "オンにしてください。" + LIVE_EDIT_HINT[0],
+                "Write one or two sentences on what the view shows and how to read it, and turn on "
+                "Worksheet > Show Caption." + LIVE_EDIT_HINT[1],
+            ),
+        )
+        for sheet in workbook.worksheets
+        if sheet.dashboards and not sheet.caption.strip()
     ]
 
 

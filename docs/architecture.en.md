@@ -88,11 +88,12 @@ app/
 │   ├── renderers/          # model to Markdown / HTML / export JSON (per chapter)
 │   ├── health.py           # health check (a documentation chapter; base of the CI rules)
 │   ├── ci/                 # CI: rules, config, diff, review, fix plan, catalog rules, accessibility (a11y_rules.py)
-│   ├── notes.py            # descriptions (notes.json): read, write, merge
+│   ├── notes.py            # descriptions (notes.json): read, write, merge; also dashboard descriptions and captions
 │   ├── catalog.py          # catalog (twbdoc-catalog.json): read, validate, merge, normalise formulas
 │   ├── promotion.py        # classify calculations (row, aggregate, LOD, table calc) and whether they can be promoted
 │   ├── semantic.py         # export certified metrics to a semantic layer definition (dbt)
 │   ├── edits.py            # XML rewrites for editing calculated fields (merge duplicates, formula comments)
+│   ├── text_edits.py       # XML rewrites for captions and dashboard descriptions (accessibility)
 │   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server, editing (editor.py),
 │   │                       #   the saved location of the Studio workbook (location.py: .twbx temporary copies, --location)
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
@@ -102,7 +103,8 @@ app/
 ├── skills/                 # Tableau Agent skills (Agent edition only)
 │   ├── twbdoc-ci/          # checks, fixes, questions, catalog lookups (entry point: scripts/run_ci.cmd)
 │   ├── twbdoc-explain/     # description drafts (notes.json)
-│   └── twbdoc-review/      # pre-publish review
+│   ├── twbdoc-review/      # pre-publish review
+│   └── twbdoc-a11y/        # accessibility: dashboard description and caption drafts (notes.json)
 ├── studio_extension/       # side pane in Studio (workspace extension, Agent edition only)
 └── *.ps1                   # launch, distribution, installation (UTF-8 with BOM)
 ```
@@ -176,8 +178,12 @@ sequenceDiagram
 #### 4.3.1 Editing (merging duplicates, formula comments)
 
 - The External Client API has no calculated-field editing, so `live/editor.py` rewrites the workbook XML
-  with the deterministic functions in `edits.py` and applies it. No text is generated: comments come from
-  the user's input or `notes.json`.
+  with the deterministic functions in `edits.py` and `text_edits.py` and applies it. No text is
+  generated: comments, descriptions and captions come from the user's input or `notes.json`.
+- A dashboard description replaces the first text object (after the title); if there is none, a
+  fixed-height text zone is added after the title in the top vertical container (a horizontal top
+  container is wrapped in a new vertical one). A caption is written and shown by adding
+  `<card type='caption'>` to the sheet's window.
 - Flow: preview (`GET /v0/workbook/document`, rewrite, show before/after, nothing written) → apply when the
   person presses Apply (fetch again and stop if it changed, `POST /v0/workbook/document:validate`, then
   `POST /v0/workbook/document`) → optional undo (`POST /v0/workbook:undo`, only if nothing changed since).
@@ -286,6 +292,9 @@ Add tests in `tests/` whenever behaviour changes. CI runs on ubuntu / windows ×
 - Accessibility checks only see what the workbook saves. Default palettes are not saved, so
   they are not checked. Colour vision is simulated (Machado et al. 2009), and the content of
   descriptions and alt text is not judged.
+- Alt text for images is not written, because where Tableau stores it in the workbook XML is not
+  known. The size and position of an added text object are approximate and Tableau lays it out
+  again; device layouts are not changed.
 - The External Client API has no events, so Live CI polls.
 - Neither the External Client API nor Tableau MCP can delete calculated fields; deleting is
   left to the user.

@@ -254,6 +254,38 @@ class TestTextStyleParser:
         assert text.background == "#1a1a1a"
 
 
+class TestSheetCaption:
+    def _root(self, caption: str = "", on_dashboard: bool = True, shown: bool = False) -> ET.Element:
+        layout = (
+            f"<layout-options><caption><formatted-text><run>{caption}</run></formatted-text>"
+            "</caption></layout-options>" if caption else ""
+        )
+        sheet = f"<worksheet name='View'>{layout}<table /></worksheet>"
+        dashboards = _dashboard("<zone type-v2='title' /><zone name='View' />") if on_dashboard else ""
+        root = _root(sheet, dashboards)
+        if shown:
+            root.append(ET.fromstring(
+                "<windows><window class='worksheet' name='View'><cards><edge name='right'><strip size='160'>"
+                "<card type='caption' /></strip></edge></cards></window></windows>"
+            ))
+        return root
+
+    def test_ダッシュボードのシートにキャプションがなければ情報(self) -> None:
+        (finding,) = _findings(self._root(), "a11y-sheet-caption")
+        assert finding.severity == SEVERITY_INFO
+        assert finding.target == "View"
+        assert "Live CI" in finding.fix_hint
+
+    @pytest.mark.parametrize("kwargs", [{"caption": "Sales by month"}, {"on_dashboard": False}])
+    def test_キャプションがあるかダッシュボードに無ければ出ない(self, kwargs) -> None:
+        assert _findings(self._root(**kwargs), "a11y-sheet-caption") == []
+
+    def test_キャプションの表示を読む(self) -> None:
+        (shown,) = parse_worksheets(self._root("x", shown=True))
+        (hidden,) = parse_worksheets(self._root("x"))
+        assert (shown.caption_shown, hidden.caption_shown) == (True, False)
+
+
 class TestOtherParsers:
     def test_ゾーンの表示形式と_ID(self) -> None:
         root = _root(dashboards=_dashboard(

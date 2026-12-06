@@ -17,6 +17,7 @@ from twbdoc.notes import (
     GlossaryEntry,
     Notes,
     WorkbookNote,
+    WorksheetNote,
     formula_hash,
     is_stale,
     load_notes,
@@ -155,6 +156,74 @@ class TestMerge:
         draft = parse_notes({"calculated_fields": {rate.name: {"description": "率"}}})
         merged, _ = merge_notes(existing, draft, workbook)
         assert set(merged.calculated_fields) == {rate.name, judge.name}
+
+
+class TestCaptionsAndDescriptions:
+    """アクセシビリティの説明 (#82): ワークシートのキャプションと、ダッシュボードに置く説明。"""
+
+    def test_読み書きの往復(self, tmp_path: Path) -> None:
+        notes = Notes(
+            dashboards={"D": DashboardNote("目的", description="説明のテキスト")},
+            worksheets={"売上推移": WorksheetNote("月ごとの売上", "human")},
+        )
+        path = tmp_path / "notes.json"
+        save_notes(path, notes)
+        assert load_notes(path) == notes
+        assert json.loads(path.read_text(encoding="utf-8"))["worksheets"] == {
+            "売上推移": {"caption": "月ごとの売上", "source": "human"}
+        }
+
+    def test_古い_notes_json_も読める(self) -> None:
+        notes = parse_notes({"dashboards": {"D": {"purpose": "x"}}})
+        assert notes.dashboards["D"].description == ""
+        assert notes.worksheets == {}
+
+    @pytest.mark.parametrize("data", [
+        {"worksheets": {"A": {"caption": 1}}},
+        {"worksheets": ["A"]},
+        {"dashboards": {"D": {"description": ["x"]}}},
+    ])
+    def test_不正な形はエラー(self, data) -> None:
+        with pytest.raises(InvalidFileError):
+            parse_notes(data)
+
+    def test_説明だけの下書きは目的を消さない(self, workbook) -> None:
+        dash = workbook.dashboards[0].name
+        existing = Notes(dashboards={dash: DashboardNote("目的", "読み方")})
+        draft = parse_notes({"dashboards": {dash: {"description": "説明"}}})
+        merged, report = merge_notes(existing, draft, workbook)
+        assert merged.dashboards[dash] == DashboardNote("目的", "読み方", "ai", "説明")
+        assert report["updated"] == [f"dashboard:{dash}"]
+
+    def test_キャプションの結合_人の項目と未知のシート(self, workbook) -> None:
+        existing = Notes(worksheets={"単独シート": WorksheetNote("人のキャプション", "human")})
+        draft = parse_notes({"worksheets": {
+            "売上推移": {"caption": "AI のキャプション"},
+            "単独シート": {"caption": "AI"},
+            "無いシート": {"caption": "AI"},
+        }})
+        merged, report = merge_notes(existing, draft, workbook)
+        assert merged.worksheets["売上推移"] == WorksheetNote("AI のキャプション", "ai")
+        assert merged.worksheets["単独シート"].caption == "人のキャプション"
+        assert report == {
+            "updated": ["worksheet:売上推移"],
+            "skipped_human": ["worksheet:単独シート"],
+            "unknown": ["worksheet:無いシート"],
+        }
+
+    def test_状態(self, workbook) -> None:
+        notes = Notes(worksheets={"売上推移": WorksheetNote("x", "human"), "消えたシート": WorksheetNote("x")})
+        status = notes_status(notes, workbook)
+        assert {w["name"]: w["state"] for w in status["worksheets"]} == {
+            "売上推移": "human", "単独シート": "missing",
+        }
+        assert "worksheet:消えたシート" in status["orphans"]
+
+    def test_設計書にダッシュボードに置く説明を出す(self) -> None:
+        from twbdoc.renderers.notes import render_dashboard_note
+
+        text = "\n".join(render_dashboard_note(DashboardNote(description="使い方の説明")))
+        assert "ダッシュボードに置く説明: 使い方の説明" in text
 
 
 class TestStatus:

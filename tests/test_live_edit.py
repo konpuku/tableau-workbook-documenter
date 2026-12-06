@@ -187,6 +187,74 @@ class TestEditor:
             editor.preview({"kind": "comment", "datasource": DS, "name": "[Calculation_1]", "comment": "x"})
 
 
+TEXT_WORKBOOK = (
+    "<?xml version='1.0' encoding='utf-8' ?><workbook>"
+    "<worksheets><worksheet name='Sales'><table /></worksheet></worksheets>"
+    "<dashboards><dashboard name='Overview'><zones>"
+    "<zone id='1' type-v2='layout-basic' x='0' y='0' w='100000' h='100000'>"
+    "<zone id='2' type-v2='layout-flow' param='vert' x='0' y='0' w='100000' h='100000'>"
+    "<zone id='3' type-v2='title' x='0' y='0' w='100000' h='5000' />"
+    "<zone id='4' name='Sales' x='0' y='5000' w='100000' h='95000' />"
+    "</zone></zone></zones></dashboard></dashboards>"
+    "<windows><window class='worksheet' name='Sales'><cards /></window></windows>"
+    "</workbook>"
+)
+
+
+class TestTextEdits:
+    """キャプションとダッシュボードの説明 (#82)。"""
+
+    @pytest.fixture
+    def text_studio(self):
+        fake = WritableStudio(TEXT_WORKBOOK)
+        yield fake
+        fake.close()
+
+    def test_候補にシートとダッシュボードが出る(self, text_studio: WritableStudio) -> None:
+        data = _editor(text_studio).candidates()
+        assert data["sheets"] == [{"name": "Sales", "caption": "", "shown": False, "dashboards": ["Overview"]}]
+        assert data["dashboards"] == [{"name": "Overview", "description": ""}]
+
+    def test_notes_の文章を添える(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        from twbdoc.live.editor import _texts
+        from twbdoc.notes import DashboardNote, Notes, WorksheetNote
+
+        notes = Notes(
+            dashboards={"Overview": DashboardNote(description="使い方", source="human")},
+            worksheets={"Sales": WorksheetNote("月ごとの売上")},
+        )
+        sheets, dashboards = _texts(ET.fromstring(TEXT_WORKBOOK.split("?>", 1)[1]), "Book", notes)
+        assert sheets[0]["note"] == {"text": "月ごとの売上", "source": "ai"}
+        assert dashboards[0]["note"] == {"text": "使い方", "source": "human"}
+
+    def test_キャプションと説明を適用して元に戻す(self, text_studio: WritableStudio) -> None:
+        editor = _editor(text_studio)
+        preview = editor.preview({"kind": "caption", "sheet": "Sales", "text": "Monthly sales"})
+        assert preview["summary"]["shown_after"] is True
+        editor.apply(preview["id"])
+        editor.runner.tick()  # 監視が次に取り直したワークブックで候補を出す
+        data = editor.candidates()
+        assert data["sheets"][0]["caption"] == "Monthly sales"
+        assert data["sheets"][0]["shown"] is True
+
+        preview = editor.preview({"kind": "dashboard_text", "dashboard": "Overview", "text": "How to use"})
+        assert preview["summary"]["inserted"] is True
+        editor.apply(preview["id"])
+        editor.runner.tick()
+        assert editor.candidates()["dashboards"][0]["description"] == "How to use"
+        assert editor.candidates()["undo"]["kind"] == "dashboard_text"
+
+        assert editor.undo()["restored"] is True
+        editor.runner.tick()
+        assert editor.candidates()["dashboards"][0]["description"] == ""
+
+    def test_空の文章は受け付けない(self, text_studio: WritableStudio) -> None:
+        with pytest.raises(EditError):
+            _editor(text_studio).preview({"kind": "caption", "sheet": "Sales", "text": "  "})
+
+
 class TestServerWrites:
     @pytest.fixture
     def server(self, studio: WritableStudio):
