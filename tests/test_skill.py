@@ -20,7 +20,7 @@ def _fix_table_rows() -> dict[str, str]:
     for line in SKILL.read_text(encoding="utf-8").splitlines():
         if not line.startswith("| `"):
             continue
-        for rule in re.findall(r"`([a-z-]+)`", line.split("|")[1]):
+        for rule in re.findall(r"`([a-z0-9-]+)`", line.split("|")[1]):
             rows[rule] = line
     return rows
 

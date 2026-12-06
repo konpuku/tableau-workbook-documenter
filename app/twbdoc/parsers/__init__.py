@@ -8,6 +8,7 @@ from dataclasses import replace
 from ..model import Dashboard, Workbook, Worksheet, Zone
 from .actions import parse_actions
 from .calculations import parse_calculated_fields
+from .colors import parse_color_encodings
 from .dashboards import ZONE_TYPE_WORKSHEET, parse_dashboards
 from .datasources import parse_datasources
 from .filters import parse_shared_filters
@@ -33,6 +34,7 @@ def parse_workbook(root: ET.Element, source_file: str) -> Workbook:
         shared_filters=parse_shared_filters(root),
         actions=parse_actions(root),
         text_styles=parse_text_styles(root),
+        color_encodings=parse_color_encodings(root),
     )
 
 

@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from twbdoc import theme
+from twbdoc.colors import contrast_ratio, parse_hex
 from twbdoc.live.server import ASSET_PATH, dashboard_html
 from twbdoc.parsers import parse_workbook
 from twbdoc.renderers.html import render_html
@@ -18,18 +19,8 @@ PANE_HTML = (ROOT / "app" / "studio_extension" / "io.github.konpuku.twbdoc-live-
 HEX = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b")
 
 
-def _luminance(hex_color: str) -> float:
-    def channel(c: int) -> float:
-        v = c / 255
-        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-
-    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
-    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-
-
 def _contrast(a: str, b: str) -> float:
-    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
+    return contrast_ratio(parse_hex(a), parse_hex(b))  # type: ignore[arg-type]
 
 
 class TestTokens:
