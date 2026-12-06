@@ -240,7 +240,8 @@ html.narrow #spec { display: none; }
       noLineage: "計算フィールドとパラメーターはありません。", formula: "計算式", dependsOn: "参照先", usedBy: "参照している計算フィールド",
       usedIn: "使用しているワークシート", dsL: "データソース",
       legend: "長方形 = 計算フィールド / 六角形 = パラメーター / 角丸 = データソースのフィールド / タブ = ワークシート",
-      nodeKinds: { calc: "計算", parameter: "パラメーター", field: "フィールド", worksheet: "ワークシート" }, studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
+      nodeKinds: { calc: "計算", parameter: "パラメーター", field: "フィールド", worksheet: "ワークシート" },
+      lineageStale: "Live CI のサーバーが更新前のまま動いているため、依存関係を表示できません。Live CI (live_ci.bat や twbdoc watch) をいったん閉じて、起動し直してください。", studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
       copy: "依頼文をコピー", copied: "コピーしました", copyManual: "次の文をコピーしてください:",
       openSpec: "設計書をブラウザで開く", copyUrl: "設計書の URL をコピー",
       prompt: "twbdoc-ci スキルで、次の指摘を直してください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
@@ -271,7 +272,8 @@ html.narrow #spec { display: none; }
       noLineage: "No calculated fields or parameters.", formula: "Formula", dependsOn: "Uses", usedBy: "Used by calculated fields",
       usedIn: "Used on worksheets", dsL: "Data source",
       legend: "rectangle = calculated field / hexagon = parameter / rounded = data source field / tab = worksheet",
-      nodeKinds: { calc: "Calc", parameter: "Parameter", field: "Field", worksheet: "Worksheet" }, studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
+      nodeKinds: { calc: "Calc", parameter: "Parameter", field: "Field", worksheet: "Worksheet" },
+      lineageStale: "The lineage cannot be shown because the Live CI server is still running the version from before the update. Close Live CI (live_ci.bat or twbdoc watch) and start it again.", studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
       copy: "Copy request", copied: "Copied", copyManual: "Copy this text:",
       openSpec: "Open the documentation in the browser", copyUrl: "Copy the documentation URL",
       prompt: "Use the twbdoc-ci skill to fix this finding.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
@@ -513,12 +515,17 @@ html.narrow #spec { display: none; }
   }
 
   // --- 依存関係: 選んだフィールドの上流・下流 / 全体 --------------------------------
-  var lineageData = null, lineageVersion = -1, lineageFocus = null, lineageMode = "focus", lineageQuery = "";
+  var lineageData = null, lineageVersion = -1, lineageFocus = null, lineageMode = "focus", lineageQuery = "", lineageStale = false;
   var NODE_W = 172, NODE_H = 30, COL_GAP = 64, ROW_GAP = 12;
 
   function loadLineage() {
     if (!state || lineageVersion === state.version) return;
-    fetch("/api/lineage", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    fetch("/api/lineage", { cache: "no-store" }).then(function (r) {
+      // 更新前のサーバーには /api/lineage が無い (#70 と同じく、待機中のままにしない)
+      lineageStale = r.status === 404;
+      if (lineageStale && currentTab === "lineage") renderLineage();
+      return r.ok ? r.json() : null;
+    }).then(function (d) {
       if (!d) return;
       lineageData = d; lineageVersion = state.version;
       if (lineageFocus && !nodeById(lineageFocus)) lineageFocus = null;
@@ -647,6 +654,7 @@ html.narrow #spec { display: none; }
   function renderLineage() {
     var host = document.getElementById("tab-lineage");
     clear(host);
+    if (lineageStale) { host.appendChild(el("div", { class: "notice err", role: "alert", text: L.lineageStale })); return; }
     if (!lineageData) { loadLineage(); host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
     var items = pickable();
     if (!items.length) { host.appendChild(el("div", { class: "empty", text: L.noLineage })); return; }

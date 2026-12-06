@@ -86,6 +86,8 @@ class TestLiveHtmlNarrow:
         html = self._html()
         assert 'fetch("/api/lineage"' in html
         assert "focusLayout" in html and "wholeLayout" in html
+        # 更新前のサーバー (/api/lineage が 404) では、待機中のままにせず起動し直すよう案内する
+        assert "lineageStale = r.status === 404" in html and "L.lineageStale" in html
 
     def test_日本語と英語の文言のキーがそろっている(self) -> None:
         html = self._html()

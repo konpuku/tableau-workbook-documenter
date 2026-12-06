@@ -90,6 +90,16 @@ def make_handler(
                 "/api/edit/undo": lambda body: editor.undo(),
                 "/api/edit/cancel": lambda body: editor.cancel(),
             }
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MAX_POST_BYTES:
+                self.close_connection = True
+                self._send_json({"ok": False, "error": "bad request"}, 400)
+                return
+            # 断る場合も本文は先に読み切る (読み残すと Windows では接続が中断され、応答が届かない)
+            raw = self.rfile.read(length)
             if not self._host_allowed() or not self._write_allowed():
                 self._send_json({"ok": False, "error": "forbidden"}, 403)
                 return
@@ -97,14 +107,7 @@ def make_handler(
                 self._send_json({"ok": False, "error": "not found"}, 404)
                 return
             try:
-                length = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                length = -1
-            if length < 0 or length > MAX_POST_BYTES:
-                self._send_json({"ok": False, "error": "bad request"}, 400)
-                return
-            try:
-                body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                body = json.loads(raw.decode("utf-8") or "{}")
             except (ValueError, UnicodeDecodeError):
                 body = None
             if not isinstance(body, dict):
