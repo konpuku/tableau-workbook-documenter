@@ -87,7 +87,7 @@ app/
 │   ├── parsers/            # XML → モデル (データソース・計算フィールド・シート・ダッシュボード…)
 │   ├── renderers/          # モデル → Markdown / HTML / export JSON (章ごと)
 │   ├── health.py           # 健康診断 (設計書の章。CI ルールの土台)
-│   ├── ci/                 # CI: ルール・設定・差分・レビュー・まとめて直す計画・台帳のルール
+│   ├── ci/                 # CI: ルール・設定・差分・レビュー・まとめて直す計画・台帳のルール・アクセシビリティ (a11y_rules.py)
 │   ├── notes.py            # 説明文 (notes.json) の読み書き・結合
 │   ├── catalog.py          # 意味の台帳 (twbdoc-catalog.json) の読み書き・検証・結合・式の正規化
 │   ├── promotion.py        # 計算の分類 (行レベル・集計・LOD・表計算) と昇格できるかの判定
@@ -96,6 +96,7 @@ app/
 │   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー、編集 (editor.py)
 │   ├── sampler.py          # サンプル値 (hyper / csv / xlsx)
 │   ├── theme.py            # 画面の見た目 (デジタル庁デザインシステムのデザイントークン)
+│   ├── colors.py           # 色の計算 (コントラスト比・色覚の型ごとの見え方・色差 ΔE00)
 │   └── i18n.py             # 日英の訳語
 ├── skills/                 # Tableau Agent スキル (Agent 版のみ)
 │   ├── twbdoc-ci/          # 検査・修正・質問への回答・台帳の参照 (scripts/run_ci.cmd が入口)
@@ -122,6 +123,7 @@ app/
 - `id` はルールと対象から作る **安定 ID** なので、編集しても同じ問題なら同じ ID になります。新規 / 解消の判定と、`.twbdoc.json` での除外に使います。
 - `.twbdoc.json` は親フォルダへ遡って探し、ルールごとの重要度の上書き・除外・命名規則・許可する数値を読みます。
 - 意味の台帳 (`twbdoc-catalog.json`) が見つかれば、台帳と照らし合わせるルールが加わります (6 章)。
+- アクセシビリティのルール (`a11y-*`、`ci/a11y_rules.py`) は、WCAG 2.2 AA と Tableau の推奨に沿って、色・文字・ダッシュボードの構成を見ます。色の割り当ては `parsers/colors.py` が `ColorEncoding` に、文字の色・太字・背景は `parsers/text_styles.py` が `TextStyle` に読み、計算は `colors.py` (標準ライブラリのみ) で行います。しきい値は `.twbdoc.json` の `accessibility` で変えられます。設計書の 13 章 (`renderers/accessibility.py`) も同じ関数を既定のしきい値で使います。
 - 終了コード: `--fail-on` 以上の検出があれば 5。GitHub Actions など本来の CI にもそのまま使えます。
 
 ### 4.3 Live CI (`watch` / live_ci.bat)
@@ -263,6 +265,7 @@ flowchart LR
 
 ## 9. 制約と既知の限界
 
+- アクセシビリティの検査は、ワークブックに保存された値だけを見ます。既定のパレットの色は保存されないため検査できません。色覚の型ごとの見え方は近似 (Machado ほか 2009) で、説明文や代替テキストの内容は判定しません。
 - External Client API にはイベント通知が無いため、Live CI はポーリングです。
 - External Client API と Tableau MCP には計算フィールドの削除が無いため、削除は利用者の手作業です。
 - 式の比較は文字列の正規化とハッシュによる決定的な照合です。意味の近さ (別の書き方で同じ計算) の判断は Agent に任せます。

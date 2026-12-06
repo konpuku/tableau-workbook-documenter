@@ -62,6 +62,8 @@ def _parse_zone(element: ET.Element) -> Zone:
         children=tuple(
             _parse_zone(child) for child in element.findall("zone")
         ),
+        mode=element.get("mode", ""),
+        zone_id=element.get("id", ""),
     )
 
 

@@ -15,6 +15,7 @@ from ..fieldref import humanize_field_ref
 from ..i18n import JA, Translator
 from ..model import (
     CalculatedField,
+    ColorEncoding,
     DashboardAction,
     Datasource,
     TableCalc,
@@ -92,6 +93,13 @@ def build_export(
                 "dashboards": list(sheet.dashboards),
                 "fields": [index.ref(name) for name in sheet.used_columns],
                 "filters": [_filter(f, caption_map, t) for f in sheet.filters],
+                "caption": sheet.caption,
+                # 色に置いたフィールドと色 (アクセシビリティの提案の材料。parsers/colors.py)
+                "color_encodings": [
+                    _color_encoding(encoding, caption_map, t)
+                    for encoding in workbook.color_encodings
+                    if encoding.worksheet == sheet.name
+                ],
             }
             for sheet in workbook.worksheets
         ],
@@ -115,6 +123,23 @@ def build_export(
             _filter(f, caption_map, t) for f in workbook.shared_filters
         ],
         "actions": [_action(a) for a in workbook.actions],
+    }
+
+
+def _color_encoding(encoding: ColorEncoding, caption_map: dict[str, str], t: Translator) -> dict:
+    def value_label(value: str) -> str:
+        return humanize_field_ref(value, caption_map, t) if value.startswith("[") and value.endswith("]") else value
+
+    return {
+        "field": encoding.field,
+        "display_name": humanize_field_ref(encoding.field, caption_map, t),
+        "kind": encoding.kind,
+        "palette": encoding.palette,
+        "colors": [{"value": value_label(value), "color": color} for value, color in encoding.colors],
+        "mark_types": list(encoding.mark_types),
+        "also_on_shape": encoding.has_shape,
+        "also_on_label": encoding.has_label,
+        "also_on_rows_or_columns": encoding.on_axis,
     }
 
 

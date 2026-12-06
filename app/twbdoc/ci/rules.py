@@ -20,6 +20,7 @@ from .. import health
 from ..health import HealthFinding
 from ..i18n import JA, Translator
 from ..model import CalculatedField, Workbook
+from .a11y_rules import A11Y_RULE_IDS, accessibility_findings
 from .naming_rules import naming_conventions, naming_whitespace
 from .number_rules import magic_numbers
 from .style_rules import inconsistent_font_families, inconsistent_font_sizes
@@ -490,6 +491,8 @@ RULE_IDS = (
     "catalog-definition-conflict",
     "catalog-deprecated",
     "catalog-matches-candidate",
+    # アクセシビリティ (ci/a11y_rules.py)
+    *A11Y_RULE_IDS,
 )
 
 
@@ -517,6 +520,7 @@ def run_checks(
     findings.extend(naming_conventions(workbook, t, config.naming))
     findings.extend(naming_whitespace(workbook, t))
     findings.extend(magic_numbers(workbook, t, config.magic_numbers))
+    findings.extend(accessibility_findings(workbook, t, config.accessibility))
     if catalog is not None:
         findings.extend(catalog_findings(workbook, catalog, t))
     applied = config.apply(findings)

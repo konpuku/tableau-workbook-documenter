@@ -87,7 +87,7 @@ app/
 │   ├── parsers/            # XML to model (data sources, calculated fields, sheets, dashboards…)
 │   ├── renderers/          # model to Markdown / HTML / export JSON (per chapter)
 │   ├── health.py           # health check (a documentation chapter; base of the CI rules)
-│   ├── ci/                 # CI: rules, config, diff, review, fix plan, catalog rules
+│   ├── ci/                 # CI: rules, config, diff, review, fix plan, catalog rules, accessibility (a11y_rules.py)
 │   ├── notes.py            # descriptions (notes.json): read, write, merge
 │   ├── catalog.py          # catalog (twbdoc-catalog.json): read, validate, merge, normalise formulas
 │   ├── promotion.py        # classify calculations (row, aggregate, LOD, table calc) and whether they can be promoted
@@ -96,6 +96,7 @@ app/
 │   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server, editing (editor.py)
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
 │   ├── theme.py            # look and feel (Digital Agency Design System tokens)
+│   ├── colors.py           # colour maths (contrast ratio, colour vision simulation, ΔE00)
 │   └── i18n.py             # Japanese and English wording
 ├── skills/                 # Tableau Agent skills (Agent edition only)
 │   ├── twbdoc-ci/          # checks, fixes, questions, catalog lookups (entry point: scripts/run_ci.cmd)
@@ -127,6 +128,12 @@ Parsers and renderers meet only at the **intermediate model**. To add something,
 - `.twbdoc.json` is searched for from the workbook's folder upwards: severity overrides,
   exclusions, naming conventions and allowed numbers.
 - When a catalog (`twbdoc-catalog.json`) is found, the catalog rules are added (section 6).
+- The accessibility rules (`a11y-*`, `ci/a11y_rules.py`) check colours, text and dashboard
+  structure against WCAG 2.2 AA and Tableau's recommendations. `parsers/colors.py` reads colour
+  assignments into `ColorEncoding`, `parsers/text_styles.py` reads text colour, bold and background
+  into `TextStyle`, and `colors.py` (standard library only) does the maths. Thresholds live in the
+  `accessibility` section of `.twbdoc.json`. Chapter 13 of the documentation
+  (`renderers/accessibility.py`) runs the same checks with the default thresholds.
 - Exit code 5 when a finding at `--fail-on` or above exists, so it works in GitHub Actions too.
 
 ### 4.3 Live CI (`watch` / live_ci.bat)
@@ -269,6 +276,9 @@ Add tests in `tests/` whenever behaviour changes. CI runs on ubuntu / windows ×
 
 ## 9. Constraints and known limits
 
+- Accessibility checks only see what the workbook saves. Default palettes are not saved, so
+  they are not checked. Colour vision is simulated (Machado et al. 2009), and the content of
+  descriptions and alt text is not judged.
 - The External Client API has no events, so Live CI polls.
 - Neither the External Client API nor Tableau MCP can delete calculated fields; deleting is
   left to the user.

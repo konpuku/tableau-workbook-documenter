@@ -26,12 +26,19 @@ def _parse_worksheet(element: ET.Element) -> Worksheet:
         filters=parse_view_filters(element),
         used_columns=_parse_used_columns(element),
         table_calcs=parse_pill_table_calcs(element),
+        caption=_parse_caption(element),
     )
 
 
 def _parse_title(element: ET.Element) -> str:
     runs = element.findall("layout-options/title/formatted-text/run")
     return "".join(run.text or "" for run in runs).strip()
+
+
+def _parse_caption(element: ET.Element) -> str:
+    runs = element.findall("layout-options/caption/formatted-text/run")
+    # Tableau は段落の区切りを「Æ + 改行」で書く
+    return "".join(run.text or "" for run in runs).replace("Æ\n", "\n").strip()
 
 
 def _parse_used_datasources(element: ET.Element) -> tuple[str, ...]:

@@ -21,6 +21,16 @@ _ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
 _MERMAID_FILENAME = "mermaid.min.js"
 
 _LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+# 色見本 (renderers/accessibility.py)。「■ #rrggbb」は見本とコード、「■#rrggbb」は見本だけ
+_SWATCH_PATTERN = re.compile(r"■( ?)(#[0-9a-fA-F]{6})\b")
+_SWATCH_RUN_PATTERN = re.compile(r"(?:■#[0-9a-fA-F]{6}\b)+")
+
+
+def _swatch_html(match: re.Match[str]) -> str:
+    color = match.group(2)
+    if match.group(1):
+        return f'<span class="swatch" style="background:{color}" aria-hidden="true"></span>{color}'
+    return f'<span class="swatch" style="background:{color}" role="img" aria-label="{color}" title="{color}"></span>'
 _IMAGE_PATTERN = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)\)$")
 _HEADING_PATTERN = re.compile(r"^(#{1,4}) (.*)$")
 _LIST_PATTERN = re.compile(r"^(\s*)- (.*)$")
@@ -59,6 +69,9 @@ li { margin: 2px 0; }
 blockquote { margin: 16px 0; padding: 8px 16px; border-left: 4px solid var(--color-key-900);
              background: var(--color-key-50); border-radius: 0 8px 8px 0; }
 blockquote p { margin: 6px 0; }
+.swatch { display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.25em;
+          vertical-align: -0.1em; border: 1px solid var(--color-neutral-solid-gray-420); }
+.swatches { white-space: nowrap; }
 .mermaidTooltip { position: absolute; background: var(--color-neutral-white);
                   border: 1px solid var(--color-neutral-solid-gray-420); border-radius: 8px;
                   box-shadow: var(--elevation-1); padding: 8px 12px; font-size: 0.875rem;
@@ -265,6 +278,9 @@ def _inline_html(
             src = load_image(src) or src
         return f'<img alt="{_escape(image.group(1))}" src="{_escape(src)}">'
     escaped = _escape(text)
+    # 見本だけの並びは折り返さない (色覚の型ごとの見え方の列)
+    escaped = _SWATCH_RUN_PATTERN.sub(r'<span class="swatches">\g<0></span>', escaped)
+    escaped = _SWATCH_PATTERN.sub(_swatch_html, escaped)
     return _LINK_PATTERN.sub(
         lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', escaped
     )

@@ -237,7 +237,10 @@ Exit codes: 0 pass, 1 parse error, 2 input error, 5 findings at or above `--fail
 `unused-datasource`, `deep-dependency`, `comment-coverage`, `default-sheet-name`,
 `placeholder-calc-name`, `uncommented-complex-calc`, `inconsistent-font-size`,
 `inconsistent-font-family`, `naming-convention`, `naming-kind-mismatch`, `naming-whitespace`,
-`magic-number`. Tune them with a `.twbdoc.json` (`rules`, `ignore`, `fail_on`)
+`magic-number`, and the accessibility rules `a11y-text-contrast`, `a11y-color-vision`,
+`a11y-color-only`, `a11y-too-many-colors`, `a11y-small-font`, `a11y-filter-control`,
+`a11y-hover-action`, `a11y-reading-order`, `a11y-dashboard-description`, `a11y-all-caps-title`.
+Tune them with a `.twbdoc.json` (`rules`, `ignore`, `fail_on`)
 next to the workbook.
 
 The font rules compare sheet titles, tooltips, axis titles and similar text against the
@@ -266,6 +269,18 @@ length, `ROUND` digits, `DATEADD` amount…), multiplication and division (round
 conversion), comparisons with `INDEX()` / `SIZE()` / `FIRST()` / `LAST()` or with a parameter (list
 choice codes such as `[Parameters].[Select] = 2`), and digits inside
 strings or comments. List other numbers to skip in `"magic_numbers": {"allow": [0.5, 12]}`.
+
+The `a11y-*` rules check colours, text and dashboard structure against WCAG 2.2 AA and
+Tableau's accessibility recommendations: text contrast (4.5:1, or 3:1 for text of 18pt, or
+bold 14pt, and larger), colour pairs that protan / deutan / tritan viewers cannot tell apart
+(simulated with Machado et al. 2009), colour as the only cue, too many colours, small text,
+slider and type-in filter controls, hover-only actions, the first object a screen reader
+reads, dashboards without a description, and all-caps titles. They do not judge the content
+of descriptions or alt text. Change the thresholds in the `accessibility` section:
+`{"min_font_size": 9, "max_colors": 10, "text_contrast": 4.5, "large_text_contrast": 3,
+"min_color_difference": 10}` (the defaults; the colour difference is ΔE00). Colours are only
+saved in the workbook once you assign them or pick another palette, so default palettes are
+not checked.
 
 `python -m twbdoc export` writes the structure of a workbook as JSON for other tools and
 the Tableau Agent: data sources and fields, calculated fields (formulas with display names
@@ -439,9 +454,10 @@ another entry already has (`--dry-run` to preview).
 | 10. Aliases | "Member → Alias" table for each field |
 | 11. Formatting | Fonts, sizes, colours and other settings (workbook / worksheet / dashboard) |
 | 12. Health Check | Automated maintenance checks: unused calculated fields and parameters, duplicate formulas, extract row limits (⚠ Warning); worksheets not on a dashboard, unused data sources, deep dependency chains, comment coverage (ℹ Info). The warning count also appears in chapter 1 |
-| 13. Field List by Table (Reference) | Every field with its data type and sample values read from the bundled data |
+| 13. Accessibility | The colours of each field on Color, with swatches and how protan / deutan / tritan viewers see them, and the `a11y-*` findings (default thresholds) |
+| 14. Field List by Table (Reference) | Every field with its data type and sample values read from the bundled data |
 
-## Sample values (chapter 13)
+## Sample values (chapter 14)
 
 Up to five distinct values per field are read from the data bundled in the twbx,
 so the documentation can answer "what is actually in this field?".

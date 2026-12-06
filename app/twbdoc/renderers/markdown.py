@@ -32,6 +32,7 @@ from .sections import (
     render_styles,
     render_worksheets,
 )
+from .accessibility import render_accessibility
 from .table_calcs import render_table_calcs
 
 CH_OVERVIEW = 1
@@ -46,7 +47,8 @@ CH_TABLE_CALCS = 9
 CH_ALIASES = 10
 CH_STYLES = 11
 CH_HEALTH = 12
-CH_FIELD_LIST = 13
+CH_ACCESSIBILITY = 13
+CH_FIELD_LIST = 14
 
 
 def render(
@@ -96,6 +98,7 @@ def render(
     body.extend(render_aliases(workbook.datasources, CH_ALIASES, t))
     body.extend(render_styles(workbook.style_rules, CH_STYLES, t))
     body.extend(render_health(findings, CH_HEALTH, t))
+    body.extend(render_accessibility(workbook, CH_ACCESSIBILITY, caption_map, t))
     body.extend(render_field_list_chapter(workbook, samples, CH_FIELD_LIST, t))
 
     lines: list[str] = [
