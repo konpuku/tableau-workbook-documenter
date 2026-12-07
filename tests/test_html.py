@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from twbdoc.i18n import EN
 from twbdoc.renderers.html import render_html
 
 
@@ -67,3 +68,42 @@ class TestRenderHtml:
         assert "<title>設計書タイトル</title>" in html
         assert "securityLevel: 'loose'" in html
         assert len(html) > 1_000_000  # mermaid.min.js がインラインされている
+
+
+class TestBrief:
+    """相談・引き継ぎ用のまとめ (言語 brief のフェンス)。"""
+
+    MARKDOWN = "```brief\n■ データ (1)\n- 売上: Excel\n  接続先: C:/data/<売上>.xlsx\n```\n"
+
+    def test_コピーボタンと接続先のチェックボックスになる(self) -> None:
+        html = render_html(self.MARKDOWN, "t")
+        assert '<div class="brief">' in html
+        assert '<button type="button" class="brief-copy"' in html
+        assert '>コピー</button>' in html
+        assert '<input type="checkbox" class="brief-conn" checked>接続先を含める' in html
+        assert 'role="status"' in html
+
+    def test_接続先の行にconnクラスが付きエスケープされる(self) -> None:
+        html = render_html(self.MARKDOWN, "t")
+        assert '<span class="conn">  接続先: C:/data/&lt;売上&gt;.xlsx\n</span>' in html
+        assert "<span>- 売上: Excel\n</span>" in html
+
+    def test_スクリプトは外部を読み込まない(self) -> None:
+        html = render_html(self.MARKDOWN, "t")
+        start = html.index("document.querySelectorAll('.brief')")
+        script = html[html.rindex("<script>", 0, start) : html.index("</script>", start)]
+        assert "src=" not in script
+        assert "http" not in script
+        assert "fetch(" not in script
+        assert "execCommand('copy')" in script
+
+    def test_英語の文言(self) -> None:
+        html = render_html(self.MARKDOWN.replace("接続先", "Connection"), "t", t=EN)
+        assert ">Copy</button>" in html
+        assert "Include connections" in html
+        assert '<span class="conn">  Connection: ' in html
+
+    def test_まとめがなければスクリプトを入れない(self) -> None:
+        html = render_html("```\nSUM([売上])\n```\n", "t")
+        assert "<pre><code>SUM([売上])</code></pre>" in html
+        assert "querySelectorAll('.brief')" not in html

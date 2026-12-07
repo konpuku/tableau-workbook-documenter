@@ -16,6 +16,7 @@ from pathlib import Path
 from ..i18n import JA, Translator
 from ..theme import FONT_SANS, color, theme_css
 from .anchors import gfm_slug
+from .brief import BRIEF_FENCE, is_connection_line
 
 _ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
 _MERMAID_FILENAME = "mermaid.min.js"
@@ -72,6 +73,19 @@ blockquote p { margin: 6px 0; }
 .swatch { display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.25em;
           vertical-align: -0.1em; border: 1px solid var(--color-neutral-solid-gray-420); }
 .swatches { white-space: nowrap; }
+.brief { margin: 12px 0 24px; }
+.brief-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-bottom: 8px; }
+.brief-copy { font: inherit; font-weight: 700; color: var(--color-neutral-white);
+              background: var(--color-key-900); border: 1px solid var(--color-key-900);
+              border-radius: 8px; padding: 4px 20px; cursor: pointer; }
+.brief-copy:hover { background: var(--color-key-1000); border-color: var(--color-key-1000); }
+.brief-tools label { cursor: pointer; }
+.brief-tools input { width: 1.1em; height: 1.1em; vertical-align: -0.15em; margin-right: 0.4em;
+                     accent-color: var(--color-key-900); }
+.brief-status { color: var(--color-neutral-solid-gray-600); font-size: 0.875rem; }
+.brief pre { white-space: pre-wrap; margin: 0; }
+.brief.no-conn .conn { display: none; }
+@media print { .brief-tools { display: none; } }
 .mermaidTooltip { position: absolute; background: var(--color-neutral-white);
                   border: 1px solid var(--color-neutral-solid-gray-420); border-radius: 8px;
                   box-shadow: var(--elevation-1); padding: 8px 12px; font-size: 0.875rem;
@@ -111,7 +125,7 @@ def render_html(
     load_image: 画像パス -> data URI (取得できない場合 None)。
     """
     mermaid_js = _load_mermaid_js()
-    body = _convert_body(markdown, load_image)
+    body = _convert_body(markdown, load_image, t)
     if mermaid_js is None:
         body = f"<p>{_escape(t(*MERMAID_MISSING_NOTE))}</p>\n" + body
         scripts = ""
@@ -130,6 +144,7 @@ def render_html(
         + body
         + "</main>\n"
         + scripts
+        + (f"<script>{_BRIEF_SCRIPT}</script>\n" if _BRIEF_CLASS in body else "")
         + "</body>\n</html>\n"
     )
 
@@ -143,7 +158,9 @@ def _load_mermaid_js() -> str | None:
 
 
 def _convert_body(
-    markdown: str, load_image: Callable[[str], str | None] | None
+    markdown: str,
+    load_image: Callable[[str], str | None] | None,
+    t: Translator = JA,
 ) -> str:
     lines = markdown.splitlines()
     out: list[str] = []
@@ -152,7 +169,7 @@ def _convert_body(
     while index < len(lines):
         line = lines[index]
         if line.startswith("```"):
-            index = _convert_fence(lines, index, out)
+            index = _convert_fence(lines, index, out, t)
             continue
         if _LIST_PATTERN.match(line):
             index = _convert_list(lines, index, out, load_image)
@@ -191,7 +208,9 @@ def _convert_blockquote(
     return index
 
 
-def _convert_fence(lines: list[str], index: int, out: list[str]) -> int:
+def _convert_fence(
+    lines: list[str], index: int, out: list[str], t: Translator = JA
+) -> int:
     language = lines[index][3:].strip()
     content: list[str] = []
     index += 1
@@ -201,9 +220,82 @@ def _convert_fence(lines: list[str], index: int, out: list[str]) -> int:
     escaped = _escape("\n".join(content))
     if language == "mermaid":
         out.append(f'<pre class="mermaid">{escaped}</pre>')
+    elif language == BRIEF_FENCE:
+        out.append(_brief_html(content, t))
     else:
         out.append(f"<pre><code>{escaped}</code></pre>")
     return index + 1  # 終了フェンスを読み飛ばす
+
+
+_BRIEF_CLASS = 'class="brief"'
+
+# 「相談・引き継ぎ用のまとめ」のコピーと接続先の表示切り替え (外部の読み込みなし)。
+# 見えている行だけをコピーする (innerText は display:none の行を含めない)。
+# Live CI の iframe などでクリップボードの API が使えないときは、選択して execCommand でコピーする。
+_BRIEF_SCRIPT = r"""
+(function () {
+  function fallbackCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(area);
+    return ok;
+  }
+  document.querySelectorAll('.brief').forEach(function (box) {
+    var pre = box.querySelector('pre');
+    var toggle = box.querySelector('.brief-conn');
+    var button = box.querySelector('.brief-copy');
+    var status = box.querySelector('.brief-status');
+    toggle.addEventListener('change', function () {
+      box.classList.toggle('no-conn', !toggle.checked);
+      status.textContent = '';
+    });
+    button.addEventListener('click', function () {
+      var text = pre.innerText.replace(/\s+$/, '');
+      function done(ok) { status.textContent = ok ? button.dataset.copied : button.dataset.failed; }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(
+          function () { done(true); },
+          function () { done(fallbackCopy(text)); });
+      } else {
+        done(fallbackCopy(text));
+      }
+    });
+  });
+})();
+"""
+
+
+def _brief_html(content: list[str], t: Translator) -> str:
+    """まとめ (言語 brief のフェンス) を、コピーボタンと「接続先を含める」付きで描く。"""
+    spans = "".join(
+        f'<span class="conn">{_escape(line)}\n</span>'
+        if is_connection_line(line)
+        else f"<span>{_escape(line)}\n</span>"
+        for line in content
+    )
+    copied = _escape(t("コピーしました。", "Copied."))
+    failed = _escape(
+        t(
+            "コピーできませんでした。文章を選んでコピーしてください。",
+            "Could not copy. Select the text and copy it.",
+        )
+    )
+    return (
+        f'<div {_BRIEF_CLASS}><div class="brief-tools">'
+        f'<button type="button" class="brief-copy" data-copied="{copied}" data-failed="{failed}">'
+        f"{_escape(t('コピー', 'Copy'))}</button>"
+        '<label><input type="checkbox" class="brief-conn" checked>'
+        f"{_escape(t('接続先を含める', 'Include connections'))}</label>"
+        '<span class="brief-status" role="status" aria-live="polite"></span>'
+        f"</div><pre>{spans}</pre></div>"
+    )
 
 
 def _convert_list(

@@ -119,6 +119,8 @@ app/
 1. `loader` が twbx を展開し、XML を安全に読む。
 2. `parsers` が XML から `Workbook` (モデル) を組み立てる。計算式の内部名 (`[Calculation_123]`) は表示名に置き換えた式も持つ。
 3. `renderers` が章ごとに Markdown を書き、HTML に変換する。`notes.json` があれば説明文を差し込み、AI が書いた説明には印を付ける。
+   先頭の「相談・引き継ぎ用のまとめ」(`renderers/brief.py`、章番号なし) は、ほかの章と同じモデル・notes・健康診断の結果から
+   プレーンテキストを作り、言語 `brief` のコードブロックに入れる。HTML ではコピーボタンと「接続先を含める」が付く。
 
 ### 4.2 CI チェック (`check`)
 

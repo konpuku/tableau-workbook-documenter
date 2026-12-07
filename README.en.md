@@ -488,6 +488,7 @@ another entry already has (`--dry-run` to preview).
 | Chapter | Contents |
 | --- | --- |
 | Contents | Table of contents linking to every chapter and section |
+| Summary for Handover and Support Requests | A short, unnumbered summary at the top (see below) |
 | 1. Workbook Overview | Version, build, and counts of each element |
 | 2. Data Sources and Preparation | Connections, data model diagram (one Mermaid diagram: box = logical table, dotted line = relationship, solid line = join, inner box = union, keys shown with data types), relationship/join/union tables, field changes (rename, data type, hidden, geographic role), data source and extract filters, live or extract. Workbooks with no relationship/join definitions (extract-only, etc.) show the tables and their fields instead |
 | 3. Dashboards | Preview image (workbook thumbnail), size, layout (indented list + layout diagram SVG). Fixed-size dashboards use the same pixel notation as Tableau's Position/Size pane |
@@ -502,6 +503,23 @@ another entry already has (`--dry-run` to preview).
 | 12. Health Check | Automated maintenance checks: unused calculated fields and parameters, duplicate formulas, extract row limits (⚠ Warning); worksheets not on a dashboard, unused data sources, deep dependency chains, comment coverage (ℹ Info). The warning count also appears in chapter 1 |
 | 13. Accessibility | The colours of each field on Color, with swatches and how protan / deutan / tritan viewers see them, and the `a11y-*` findings (default thresholds) |
 | 14. Field List by Table (Reference) | Every field with its data type and sample values read from the bundled data |
+
+### Summary for handover and support requests
+
+The top of the documentation has a short summary to hand over first, for a handover or when asking the
+analytics team for help. It is plain text you can paste as is into Teams, email or a support request, in two templates.
+
+- **For a handover**: purpose, dashboards, data (connection type, live or extract, connection), filters and
+  parameters on dashboards, main calculated fields (those used on dashboards) and things to watch (health check
+  warnings). Long lists end with "and n more (chapter n)".
+- **For a support request**: places to write what you need help with, what you expect, what you have tried and
+  which dashboard or sheet, followed by facts about the workbook.
+
+In the HTML version, Copy puts the summary on the clipboard. To keep server names and file locations out of it,
+clear "Include connections" before copying (the Markdown version always includes them).
+The purpose and the dashboard and calculated field descriptions come from notes.json. Without them, the purpose
+reads "(not written)", dashboards list their sheets, and calculated fields show the formula on one line without comments.
+In the Agent edition, the twbdoc-explain skill can draft the purpose and descriptions.
 
 ## Sample values (chapter 14)
 
