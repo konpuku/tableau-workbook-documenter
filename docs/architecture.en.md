@@ -121,6 +121,9 @@ Parsers and renderers meet only at the **intermediate model**. To add something,
    as `[Calculation_123]`) and with display names.
 3. `renderers` write Markdown per chapter and convert it to HTML. If `notes.json` exists, its
    descriptions are added, and AI-written ones are labelled.
+   The unnumbered "Summary for Handover and Support Requests" at the top (`renderers/brief.py`) builds plain text
+   from the same model, notes and health check results, inside a code block with the language `brief`. In HTML it
+   gets a Copy button and an "Include connections" checkbox.
 
 ### 4.2 CI checks (`check`)
 

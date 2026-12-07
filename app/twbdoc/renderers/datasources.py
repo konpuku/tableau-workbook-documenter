@@ -141,19 +141,19 @@ def _render_basic_info(datasource: Datasource, t: Translator) -> list[str]:
         (t("名前", "Name"), datasource.display_name),
         (
             t("接続種別", "Connection type"),
-            _connection_class_label(datasource.connection_class, t),
+            connection_class_label(datasource.connection_class, t),
         ),
-        (t("接続方式", "Live or extract"), _describe_extract(datasource, t)),
+        (t("接続方式", "Live or extract"), describe_extract(datasource, t)),
     ]
     return _table((t("項目", "Item"), t("値", "Value")), rows)
 
 
-def _connection_class_label(connection_class: str, t: Translator) -> str:
+def connection_class_label(connection_class: str, t: Translator) -> str:
     pair = CONNECTION_CLASS_LABELS.get(connection_class)
     return t(*pair) if pair is not None else (connection_class or "-")
 
 
-def _describe_extract(datasource: Datasource, t: Translator) -> str:
+def describe_extract(datasource: Datasource, t: Translator) -> str:
     extract = datasource.extract
     if extract is None or not extract.enabled:
         return t("ライブ", "Live")
@@ -171,7 +171,7 @@ def _render_connections(datasource: Datasource, t: Translator) -> list[str]:
     rows = [
         (
             connection.caption or connection.name or "-",
-            _connection_class_label(connection.conn_class, t),
+            connection_class_label(connection.conn_class, t),
             connection.source or "-",
         )
         for connection in datasource.connections

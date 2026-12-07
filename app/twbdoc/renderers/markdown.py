@@ -15,6 +15,7 @@ from ..model import Workbook
 from ..sampler import SampleResult
 from .actions import render_actions
 from .anchors import gfm_slug
+from .brief import render_brief
 from .datasources import (
     field_list_datasources,
     render_datasources_prep,
@@ -77,6 +78,22 @@ def render(
     )
 
     body: list[str] = []
+    # 番号なしの章「相談・引き継ぎ用のまとめ」を 1 章の前に置く
+    body.extend(
+        render_brief(
+            workbook,
+            findings,
+            caption_map,
+            {
+                "dashboards": CH_DASHBOARDS,
+                "datasources": CH_DATASOURCES,
+                "calculations": CH_CALCULATIONS,
+                "health": CH_HEALTH,
+            },
+            t,
+            notes,
+        )
+    )
     body.extend(render_overview(workbook, CH_OVERVIEW, health_summary, t))
     body.extend(render_workbook_notes(notes, CH_OVERVIEW, t))
     body.extend(

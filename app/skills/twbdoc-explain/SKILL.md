@@ -70,7 +70,9 @@ also look at the dashboards with the Tableau MCP tools to understand them better
 Write in the language the user writes in. Keep each description short and
 concrete:
 
-- Workbook `purpose`: one to three sentences on what questions it answers.
+- Workbook `purpose`: one to three sentences on what questions it answers. It also
+  opens the "Summary for Handover and Support Requests" at the top of the
+  documentation, so write it for someone who has never seen the workbook.
 - Dashboard `purpose` (what it is for, who uses it) and `how_to_read` (what to look
   at first, what the colours and filters mean, which actions are available).
 - Calculated field `description`: what the result means in business terms, its
