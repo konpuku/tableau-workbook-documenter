@@ -11,6 +11,7 @@ from xml.sax.saxutils import escape
 
 from ..i18n import JA, Translator
 from ..model import Dashboard, Zone
+from ..theme import FONT_SANS, color
 from .zones import fixed_pixel_size, zone_label
 
 # 自動サイズなどピクセルサイズが不明な場合の描画キャンバス
@@ -23,12 +24,18 @@ _CHAR_WIDTH = 13
 
 _CONTAINER_TYPES = frozenset({"layout-flow", "layout-basic"})
 
+# SVG の style 属性の中で使うため、書体名の引用符を ' にそろえる
+_SVG_FONT = FONT_SANS.replace('"', "'")
+_FRAME_FILL = color("color-neutral-white")
+_FRAME_STROKE = color("color-neutral-solid-gray-800")
+
 _STYLE = (
     "  <style>\n"
-    "    text { font-family: 'Meiryo UI', 'Yu Gothic UI', sans-serif; "
-    f"font-size: {_FONT_SIZE}px; fill: #1f4e63; }}\n"
-    "    .container { fill: none; stroke: #4a7a94; stroke-width: 1.5; }\n"
-    "    .leaf { fill: #cfe8f5; fill-opacity: 0.85; stroke: #2c5f7c; "
+    f"    text {{ font-family: {_SVG_FONT}; "
+    f"font-size: {_FONT_SIZE}px; fill: {color('color-neutral-solid-gray-900')}; }}\n"
+    f"    .container {{ fill: none; stroke: {color('color-neutral-solid-gray-600')}; "
+    "stroke-width: 1.5; }\n"
+    f"    .leaf {{ fill: {color('color-key-50')}; stroke: {color('color-key-900')}; "
     "stroke-width: 1; }\n"
     "  </style>\n"
 )
@@ -59,7 +66,7 @@ def render_layout_svg(
         f'width="{display_width}" height="{display_height}">\n'
         + _STYLE
         + f'  <rect x="0" y="0" width="{width}" height="{height}" '
-        'fill="#ffffff" stroke="#333333" stroke-width="2" />\n'
+        f'fill="{_FRAME_FILL}" stroke="{_FRAME_STROKE}" stroke-width="2" />\n'
         + "".join(shapes)
         + "</svg>\n"
     )

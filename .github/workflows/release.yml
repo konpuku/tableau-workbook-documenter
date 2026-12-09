@@ -109,6 +109,7 @@ jobs:
             "$root/app/skills/twbdoc-ci/scripts/twbdoc_ci.py",
             "$root/app/skills/twbdoc-explain/SKILL.md",
             "$root/app/skills/twbdoc-review/SKILL.md",
+            "$root/app/skills/twbdoc-a11y/SKILL.md",
             "$root/app/studio_extension/io.github.konpuku.twbdoc-live-ci/extensions/ext.trex"
           )
           foreach ($edition in @('standalone', 'agent')) {

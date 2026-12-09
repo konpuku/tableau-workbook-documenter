@@ -20,7 +20,7 @@ both; the only difference is the Tableau Agent integration.
 
 | | Standalone (`standalone`) | Agent (`agent`) |
 | --- | --- | --- |
-| For | Everyone, including users without a Tableau Plus licence | Users of Tableau Studio and the Tableau Agent (Tableau Plus Creators) |
+| For | Everyone (no Tableau Studio needed) | Users of Tableau Studio and the Tableau Agent (see the requirements below) |
 | Generative AI | Not used (nothing is sent anywhere) | Uses the Tableau Agent's AI (twbdoc itself does not) |
 | Contents | `generate_doc.bat` (documentation), `live_ci.bat` (Live CI) | Standalone + `install_skill.bat` (Tableau Agent skill) |
 | Live CI | Watches saved files (and unsaved edits when Tableau Studio is available) | Same, plus a side pane in Tableau Studio |
@@ -28,6 +28,29 @@ both; the only difference is the Tableau Agent integration.
 If unsure, use the standalone edition. With the Agent edition, the skill passes workbook
 content (formulas, field names and so on) to Tableau's generative AI through the Tableau
 Agent. **Check that your organisation allows the Tableau Agent before using it.**
+
+### Requirements for the Agent edition
+
+According to Tableau's help ([Use Tableau Agent for Tableau Studio](https://help.tableau.com/current/pro/desktop/en-us/tableau-studio-agent.htm)), the Tableau
+Agent in Tableau Studio needs:
+
+- Tableau Desktop 2026.3.1 or later, with Tableau Studio active
+- A site to sign in to: Tableau Cloud (Tableau+, Tableau Cloud+ or a new site trial), or Tableau
+  Server+ 2026.3 or later, with a Creator site role or higher
+- The "Tableau Agent in Authoring" setting (for Tableau Studio) turned on under AI in Tableau
+  by a site administrator
+- Accepting the Anthropic EULA on first use
+
+How data sent to the generative AI is handled ([AI in Tableau data](https://help.tableau.com/current/tableau/en-us/tableau_gai_data.htm),
+[AI in Tableau and Trust](https://help.tableau.com/current/tableau/en-us/tableau_gai_einstein_trust.htm)):
+
+- The Tableau Agent sends the chat, data source metadata (including formulas), workbook content
+  and tool results to the model. **The twbdoc output that a skill runs (formulas, field names,
+  findings) goes as a tool result too.** twbdoc itself never sends anything out.
+- On Tableau Cloud, the Einstein Trust Layer masks personal data, and the LLM provider neither
+  keeps the data nor trains on it.
+- On Tableau Server, requests go directly to the LLM your organisation connected, outside the
+  Einstein Trust Layer, under your organisation's agreement with the provider.
 
 ## Requirements
 
@@ -55,6 +78,11 @@ The following is created next to the input file (`yyyymmdd` is the run date):
 contents links and formula tooltips all work without VS Code (mermaid.js is
 bundled, everything works offline). Images are embedded in the HTML, so the
 single HTML file can be shared on its own.
+
+The documentation, layout diagrams and the Live CI page use the colours, typefaces and
+focus styles (design tokens) of the [Digital Agency Design System](https://design.digital.go.jp/)
+of Japan, in a light theme only. Text uses Noto Sans JP when installed and falls back to
+BIZ UDPGothic, Yu Gothic UI or Meiryo. No web fonts are loaded, so pages look the same offline.
 
 ### 2. Double-click (batch)
 
@@ -145,25 +173,89 @@ If it still fails (exit code `4`), `.pyc` or `.dll` files may also be encrypted.
 findings up to date on a local dashboard at http://127.0.0.1:8765/. It follows edits made
 by people and by the Tableau Agent alike. Turn on **Help > Settings & Performance >
 External Client API Access** and restart Tableau first, then double-click `live_ci.bat`.
-If Tableau Studio is not reachable (no Tableau Plus license, or the API is off), `live_ci.bat`
+If Tableau Studio is not reachable (Tableau Studio is not available, or the API is off), `live_ci.bat`
 asks you to choose a saved workbook and watches that file instead, updating each time you
 save. You can also drop a `.twbx` / `.twb` on `live_ci.bat`. `python -m twbdoc studio-status`
 reports whether Tableau Studio is reachable (exit code 0, or 6 if not).
 
-The dashboard shows findings (with a "New" badge for ones the last edit introduced),
-a change history (fields, sheets and dashboards added, removed or changed; findings
-new or resolved) and the latest documentation. Files are written to `<name>.twbdoc/`
+The dashboard has four tabs:
+
+- **Monitor**: a strip with the counts by severity, the findings new and resolved in the last change
+  and a small trend line; below it, the findings (one row per kind, with each target as a chip; click a
+  chip for the message, the hint and the buttons) above the change history (one line per change).
+- **Lineage**: pick a calculated field or parameter to see the fields and parameters it uses, the
+  calculated fields that use it and the worksheets it is on, with its formula. Clicking a node in the
+  diagram shows its details without redrawing; double-click it (or press "Center on this") to center
+  the diagram on it. "Whole workbook" draws everything. A finding's "Show lineage" button opens it here.
+- **Documentation**: the latest documentation.
+- **Edit**: fix calculated fields in place (below).
+
+Files are written to `<name>.twbdoc/`
 next to the workbook (`spec.md`, `spec.html`, `findings.json`, `history.jsonl`), so the
-spec can be versioned in Git alongside the workbook. Access is read-only and local only.
+spec can be versioned in Git alongside the workbook (for a `.twbx` open in Tableau Studio,
+see `--location` below). Access is local only, and the workbook
+changes only when you press Apply in the **Edit** tab (below).
 Each finding has a "Copy request" button that copies a request to paste into the Tableau
-Agent chat. Below 600px wide (the side pane, or a narrow browser window) the counts fit on
-one line, findings show as cards and the documentation opens in the browser.
+Agent chat. Below 600px wide (the side pane, or a narrow browser window) the findings and the
+history are stacked, the lineage field list becomes a drop-down and the documentation opens in
+the browser. The lineage diagram runs top to bottom when it does not fit across, and its details
+stay pinned to the bottom of the screen.
+
+**A .twbx open in Tableau Studio (`--location`).** When you open a **.twbx** in Tableau
+Studio, Studio (the External Client API) reports only its temporary unpacked copy
+(`...\AppData\Local\Temp\TableauTemp\<number>\<name>.twb`) as the workbook's location,
+not the .twbx you opened. That folder is deleted when Tableau closes, so twbdoc never writes
+there. To use the files next to the workbook (`notes.json`, `history.jsonl`, the Live CI
+outputs) and the settings (`.twbdoc.json`) and catalog (`twbdoc-catalog.json`) found from its
+folder, give the path of the .twbx you opened with `--location`:
+
+```bash
+live_ci.bat --location "C:\work\Superstore.twbx"                      # Live CI
+python -m twbdoc notes status --studio --location "C:\work\Superstore.twbx"
+python -m twbdoc review --studio --location "C:\work\Superstore.twbx"   # compare with the saved .twbx
+```
+
+- Without it, `notes status` / `notes apply` stop with an error (or give notes.json itself
+  with `--notes`), and `catalog apply` does not create a catalog.
+- `review`, `fix-plan`, `catalog find` and the like carry on without the saved version and
+  history, and look for the settings and the catalog from the current folder.
+- Live CI does not read the descriptions (notes.json), writes its outputs to `twbdoc_live/` in
+  the current folder, and shows a note on the dashboard and the console.
+- A .twbx with the same name in the current folder or in `My Tableau Repository\Workbooks` is
+  listed as a candidate in the message (never used on its own). Nothing is needed for a
+  `.twb`, or when you give the file itself (`watch book.twbx` and so on).
+- `temporary_copy` in the JSON of `export --studio` and `studio-status` tells whether the
+  location is a temporary copy.
 
 Agent edition: `install_skill.bat` also registers a workspace extension in
 `Documents\My Tableau Repository\Packages`. Open **twbdoc Live CI** from the **Extensions**
 menu in Tableau Studio to see the dashboard in a side pane while `live_ci.bat` runs (port
 8765; while it is stopped the pane explains how to start it). The pane only displays the
-dashboard and never changes the workbook.
+dashboard (including the **Edit** tab).
+
+**Edit: fix calculated fields and descriptions in place.** While connected to Tableau Studio, the
+**Edit** tab (or "Fix in Edit" on duplicate-formula, uncommented-formula, missing dashboard description
+and missing caption findings) changes the open workbook:
+
+- **Merge duplicate calculated fields**: fields with the same formula in the same data source become
+  one. Choose the one to keep (the catalog's certified name is suggested, otherwise the most used one);
+  worksheets and formulas that use the other move to it, and the other is deleted. Fields whose data
+  type, role or table calculation settings differ, or that are both used on one worksheet, are not merged.
+- **Formula comments**: write an explanation as `//` comments at the top of the formula (replacing the
+  current top comment). You type the text; a description in `notes.json` (written by a person, or a
+  twbdoc-explain draft you approved) is offered as the starting text. twbdoc never writes the text itself.
+- **Descriptions and captions (accessibility)**: write dashboard descriptions and worksheet captions,
+  which screen reader users rely on. Text in `notes.json` (such as approved twbdoc-a11y drafts) is the
+  starting text. A dashboard description replaces the first text object (after the title); if there is
+  none, a fixed-height text object is added at the top and the other objects move down slightly. Device
+  layouts (such as phone) are not changed. A caption also turns on Worksheet > Show Caption.
+
+Every edit is **previewed** first (formulas before and after, worksheets and fields that move) and is
+written only when you press **Apply**. The workbook is fetched again just before writing and the edit
+stops if it changed after the preview; Tableau's validation (`document:validate`) must pass; the workbook
+is not saved. Right afterwards **Undo** (the same as Edit > Undo in Tableau) reverts it. Editing is off
+while watching a saved file. Write requests must carry the token embedded in the page and come from
+the same origin, so other sites cannot send them.
 
 `python -m twbdoc check` runs the same rules for CI pipelines:
 
@@ -178,7 +270,11 @@ Exit codes: 0 pass, 1 parse error, 2 input error, 5 findings at or above `--fail
 `unused-datasource`, `deep-dependency`, `comment-coverage`, `default-sheet-name`,
 `placeholder-calc-name`, `uncommented-complex-calc`, `inconsistent-font-size`,
 `inconsistent-font-family`, `naming-convention`, `naming-kind-mismatch`, `naming-whitespace`,
-`magic-number`. Tune them with a `.twbdoc.json` (`rules`, `ignore`, `fail_on`)
+`magic-number`, and the accessibility rules `a11y-text-contrast`, `a11y-color-vision`,
+`a11y-color-only`, `a11y-too-many-colors`, `a11y-small-font`, `a11y-filter-control`,
+`a11y-hover-action`, `a11y-reading-order`, `a11y-dashboard-description`, `a11y-all-caps-title`,
+`a11y-sheet-caption`.
+Tune them with a `.twbdoc.json` (`rules`, `ignore`, `fail_on`)
 next to the workbook.
 
 The font rules compare sheet titles, tooltips, axis titles and similar text against the
@@ -208,6 +304,18 @@ conversion), comparisons with `INDEX()` / `SIZE()` / `FIRST()` / `LAST()` or wit
 choice codes such as `[Parameters].[Select] = 2`), and digits inside
 strings or comments. List other numbers to skip in `"magic_numbers": {"allow": [0.5, 12]}`.
 
+The `a11y-*` rules check colours, text and dashboard structure against WCAG 2.2 AA and
+Tableau's accessibility recommendations: text contrast (4.5:1, or 3:1 for text of 18pt, or
+bold 14pt, and larger), colour pairs that protan / deutan / tritan viewers cannot tell apart
+(simulated with Machado et al. 2009), colour as the only cue, too many colours, small text,
+slider and type-in filter controls, hover-only actions, the first object a screen reader
+reads, dashboards without a description, and all-caps titles. They do not judge the content
+of descriptions or alt text. Change the thresholds in the `accessibility` section:
+`{"min_font_size": 9, "max_colors": 10, "text_contrast": 4.5, "large_text_contrast": 3,
+"min_color_difference": 10}` (the defaults; the colour difference is ΔE00). Colours are only
+saved in the workbook once you assign them or pick another palette, so default palettes are
+not checked.
+
 `python -m twbdoc export` writes the structure of a workbook as JSON for other tools and
 the Tableau Agent: data sources and fields, calculated fields (formulas with display names
 and with internal names), lineage (direct and all upstream dependencies), what references
@@ -221,8 +329,8 @@ python -m twbdoc export --studio                 # the workbook open in Tableau 
 ```
 
 Agent edition: double-click `install_skill.bat` to install the Tableau Agent skills
-**twbdoc-ci** (CI checks), **twbdoc-explain** (descriptions) and **twbdoc-review**
-(pre-publish review).
+**twbdoc-ci** (CI checks), **twbdoc-explain** (descriptions), **twbdoc-review**
+(pre-publish review) and **twbdoc-a11y** (accessibility).
 The skill runs with the Python found at install time (the bundled Python first), so it
 works from the distributed zip on PCs without Python. After
 `/reload-skills`, ask the agent to "run the CI check": it explains each finding, proposes
@@ -235,6 +343,12 @@ Ask the agent to "describe the dashboards and calculated fields" and **twbdoc-ex
 drafts the purpose of the workbook and each dashboard, how to read them, what each
 calculated field means and a glossary, shows the drafts, and saves only what you approve
 to `notes.json`.
+Ask the agent to "make this accessible" or "write captions" and **twbdoc-a11y** explains
+the `a11y-*` findings, drafts dashboard descriptions (purpose, how to read, how to use
+the filters and legends, keyboard use) and worksheet captions, and saves only what you
+approve to `notes.json`; you then write them into the workbook from the Live CI **Edit**
+tab after a preview. Alt text for images is not handled, because where Tableau stores it
+in the workbook is not known.
 
 When generating documentation, twbdoc includes the descriptions in
 `<name>.twbdoc\notes.json` next to the workbook, if the file exists (workbook purpose and
@@ -244,7 +358,9 @@ AI-written descriptions are labelled "AI-written description" with a request to 
 them. Each item has `"source": "ai"` or `"human"`; change it to `"human"` when you edit
 `notes.json` by hand, and the skill never overwrites it. Calculated field descriptions
 keep a hash of the formula they describe, and are flagged as possibly out of date when
-the formula changes (comments and spacing are ignored).
+the formula changes (comments and spacing are ignored). A dashboard's `description` and a
+worksheet's `caption` (in `worksheets`) are the texts the Live CI Edit tab writes into
+the workbook for accessibility.
 
 ```bash
 python -m twbdoc notes status book.twbx                     # what has a description (JSON)
@@ -253,6 +369,8 @@ python -m twbdoc notes apply book.twbx --draft draft.json   # merge a draft and 
 
 `notes apply` adds the formula hashes and keeps `"human"` items (`--dry-run` to preview,
 `--source human` for descriptions you wrote yourself). twbdoc itself uses no generative AI.
+With `--studio` and a `.twbx`, give the path of the .twbx you opened with `--location`
+(see Live CI above).
 
 Ask the agent to "review before publishing" and **twbdoc-review** summarises what changed
 since the saved file (or a version you give), what was fixed and what remains, using the
@@ -304,7 +422,8 @@ source names are ignored, and references to other calculations are expanded, so 
 a referenced field does not break the match.
 
 `check`, `review`, `fix-plan` and Live CI look for the catalog from the workbook's folder
-(the current folder for an unsaved Studio workbook) up to the root, or use `--catalog`,
+(the current folder for an unsaved Studio workbook, or a .twbx open in Studio without
+`--location`) up to the root, or use `--catalog`,
 and then add these rules. Live CI checks again when the catalog changes.
 
 | Rule | Finds |
@@ -336,7 +455,8 @@ python -m twbdoc catalog export --model orders --time-dimension order_date -o me
 with `catalog find` and uses a certified definition when there is one. Otherwise it writes
 the calculation as usual and, after approval, adds it to the catalog as a candidate (the
 skill cannot certify or deprecate). With `--studio`, `catalog find` / `apply` / `status`
-look for the catalog from the folder of the workbook open in Tableau Studio.
+look for the catalog from the folder of the workbook open in Tableau Studio (for a .twbx,
+give its path with `--location`).
 
 Besides the catalog rules, `catalog scan` finds the same formula under different names
 (`catalog-same-formula`) and the same name with different formulas (`catalog-same-name`)
@@ -368,6 +488,7 @@ another entry already has (`--dry-run` to preview).
 | Chapter | Contents |
 | --- | --- |
 | Contents | Table of contents linking to every chapter and section |
+| Summary for Handover and Support Requests | A short, unnumbered summary at the top (see below) |
 | 1. Workbook Overview | Version, build, and counts of each element |
 | 2. Data Sources and Preparation | Connections, data model diagram (one Mermaid diagram: box = logical table, dotted line = relationship, solid line = join, inner box = union, keys shown with data types), relationship/join/union tables, field changes (rename, data type, hidden, geographic role), data source and extract filters, live or extract. Workbooks with no relationship/join definitions (extract-only, etc.) show the tables and their fields instead |
 | 3. Dashboards | Preview image (workbook thumbnail), size, layout (indented list + layout diagram SVG). Fixed-size dashboards use the same pixel notation as Tableau's Position/Size pane |
@@ -380,9 +501,27 @@ another entry already has (`--dry-run` to preview).
 | 10. Aliases | "Member → Alias" table for each field |
 | 11. Formatting | Fonts, sizes, colours and other settings (workbook / worksheet / dashboard) |
 | 12. Health Check | Automated maintenance checks: unused calculated fields and parameters, duplicate formulas, extract row limits (⚠ Warning); worksheets not on a dashboard, unused data sources, deep dependency chains, comment coverage (ℹ Info). The warning count also appears in chapter 1 |
-| 13. Field List by Table (Reference) | Every field with its data type and sample values read from the bundled data |
+| 13. Accessibility | The colours of each field on Color, with swatches and how protan / deutan / tritan viewers see them, and the `a11y-*` findings (default thresholds) |
+| 14. Field List by Table (Reference) | Every field with its data type and sample values read from the bundled data |
 
-## Sample values (chapter 13)
+### Summary for handover and support requests
+
+The top of the documentation has a short summary to hand over first, for a handover or when asking the
+analytics team for help. It is plain text you can paste as is into Teams, email or a support request, in two templates.
+
+- **For a handover**: purpose, dashboards, data (connection type, live or extract, connection), filters and
+  parameters on dashboards, main calculated fields (those used on dashboards) and things to watch (health check
+  warnings). Long lists end with "and n more (chapter n)".
+- **For a support request**: places to write what you need help with, what you expect, what you have tried and
+  which dashboard or sheet, followed by facts about the workbook.
+
+In the HTML version, Copy puts the summary on the clipboard. To keep server names and file locations out of it,
+clear "Include connections" before copying (the Markdown version always includes them).
+The purpose and the dashboard and calculated field descriptions come from notes.json. Without them, the purpose
+reads "(not written)", dashboards list their sheets, and calculated fields show the formula on one line without comments.
+In the Agent edition, the twbdoc-explain skill can draft the purpose and descriptions.
+
+## Sample values (chapter 14)
 
 Up to five distinct values per field are read from the data bundled in the twbx,
 so the documentation can answer "what is actually in this field?".
@@ -416,3 +555,7 @@ documentation matches what users see in Tableau Desktop.
 ## Licence
 
 MIT License. See [LICENSE](LICENSE).
+
+The colour and typeface values come from the design tokens of the Digital Agency Design System
+code snippets ([design-system-example-components-html](https://github.com/digital-go-jp/design-system-example-components-html), MIT License,
+Copyright (c) 2025 Digital Agency of Japan), kept in `app/twbdoc/theme.py`.

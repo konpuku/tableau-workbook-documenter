@@ -43,7 +43,7 @@ class TestRender:
             "## 10. 別名",
             "## 11. 書式設定",
             "## 12. 健康診断",
-            "## 13. テーブル別フィールド一覧 (参考)",
+            "## 14. テーブル別フィールド一覧 (参考)",
         ]:
             assert heading in markdown, heading
 
@@ -97,7 +97,7 @@ class TestRender:
         self, minimal_root: ET.Element
     ) -> None:
         markdown = _render_minimal(minimal_root)
-        assert "[テーブル別フィールド一覧](#131-スーパーストア)" in markdown
+        assert "[テーブル別フィールド一覧](#141-スーパーストア)" in markdown
 
     def test_アクション章と表計算章が出る(
         self, minimal_root: ET.Element

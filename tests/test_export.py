@@ -125,6 +125,18 @@ class TestContent:
         dash = exported["dashboards"][0]
         assert "売上推移" in dash["worksheets"]
 
+    def test_ダッシュボードの読み上げ順のオブジェクトと説明(self, exported) -> None:
+        dash = exported["dashboards"][0]
+        assert [o["type"] for o in dash["objects"]] == ["title", "worksheet", "filter", "text"]
+        assert dash["objects"][1]["name"] == "売上推移"
+        assert dash["objects"][2]["field"] == "利益率"
+        assert dash["objects"][3]["text"] == "注釈テキスト"
+        # 先頭 (タイトルの次) がビューなので、説明のテキストは無い
+        assert dash["description"] == ""
+        sheet = next(s for s in exported["worksheets"] if s["name"] == "売上推移")
+        assert sheet["caption"] == ""
+        assert sheet["caption_shown"] is False
+
     def test_非表示のフィールド(self, exported) -> None:
         fields = exported["datasources"][0]["fields"]
         assert next(f for f in fields if f["name"] == "[RowID]")["hidden"] is True

@@ -15,7 +15,7 @@ Tableau ワークブック (.twbx / .twb) を解析し、設計書 (HTML / Markd
 
 | | 単体版 (`standalone`) | Agent 版 (`agent`) |
 | --- | --- | --- |
-| 向いている人 | Tableau Plus のライセンスがない人を含む、すべての利用者 | Tableau Studio と Tableau Agent を使える人 (Tableau Plus の Creator) |
+| 向いている人 | すべての利用者 (Tableau Studio がなくても使える) | Tableau Studio と Tableau Agent を使える人 (必要なものは下記) |
 | 生成 AI | 使わない (外部に何も送らない) | Tableau Agent の AI を使う (twbdoc 本体は使わない) |
 | 含まれるもの | `generate_doc.bat` (設計書)、`live_ci.bat` (Live CI) | 単体版 + `install_skill.bat` (Tableau Agent のスキル) |
 | Live CI | 保存したファイルを監視 (Tableau Studio があれば未保存の編集も) | 同左 + Tableau Studio の横のパネルに表示 |
@@ -23,6 +23,25 @@ Tableau ワークブック (.twbx / .twb) を解析し、設計書 (HTML / Markd
 迷ったら単体版を使ってください。Agent 版では、スキルを使うときにワークブックの中身
 (計算式・フィールド名など) が Tableau Agent を通じて Tableau の生成 AI に渡ります。
 **社内で Tableau Agent の利用が認められているか確認してから使ってください。**
+
+### Agent 版に必要なもの
+
+Tableau の公式ヘルプ ([Use Tableau Agent for Tableau Studio](https://help.tableau.com/current/pro/desktop/en-us/tableau-studio-agent.htm)) によると、
+Tableau Studio の Tableau Agent を使うには次のものが必要です。
+
+- Tableau Desktop 2026.3.1 以降で、Tableau Studio が有効であること
+- サインインするサイト: Tableau Cloud (Tableau+・Tableau Cloud+・新規サイトのトライアル)、
+  または Tableau Server+ 2026.3 以降。サイトロールは Creator 以上
+- サイト管理者が、AI in Tableau の設定で「Tableau Agent in Authoring」(Tableau Studio 用) をオンにしていること
+- 初回に Anthropic の EULA に同意すること
+
+生成 AI に渡るデータの扱い ([AI in Tableau のデータの扱い](https://help.tableau.com/current/tableau/en-us/tableau_gai_data.htm)、[AI in Tableau and Trust](https://help.tableau.com/current/tableau/en-us/tableau_gai_einstein_trust.htm)):
+
+- Tableau Agent は、会話、データソースのメタデータ (計算式を含む)、ワークブックの中身、ツールの結果を生成 AI に送ります。
+  **スキルが実行した twbdoc の結果 (計算式・フィールド名・指摘) も、ツールの結果として渡ります。**
+  twbdoc 自身が外部へ送ることはありません。
+- Tableau Cloud では、Einstein Trust Layer が個人情報を伏せ、LLM の提供元はデータを保持せず、学習にも使いません。
+- Tableau Server では、Einstein Trust Layer を通らず、組織が接続した LLM に直接送られます。扱いは組織と提供元との契約によります。
 
 ## 出力言語
 
@@ -59,6 +78,11 @@ $env:TWBDOC_LANG = 'en'                  # 環境変数でも指定可 (bat 起�
 HTML 版はダブルクリックでブラウザ表示でき、VS Code などがなくても Mermaid 図・
 画像・目次ジャンプ・計算式ツールチップが動きます (mermaid.js 同梱、オフライン完結)。
 画像も HTML 内に埋め込み済みのため、HTML ファイル単体で共有できます。
+
+設計書・レイアウト図・Live CI の画面は、[デジタル庁デザインシステム](https://design.digital.go.jp/)
+の色・書体・フォーカス表示 (デザイントークン) で表示します (ライトテーマのみ)。
+書体は Noto Sans JP を優先し、入っていない PC では BIZ UDPゴシック・Yu Gothic UI・メイリオで
+表示します。Web フォントは読み込まないため、インターネット接続がなくても同じように表示できます。
 
 プレビュー画像はワークブック保存時に Tableau が埋め込むサムネイル (約 192px) です。
 サムネイルを持たないワークブック (保存時の設定による) では PNG なしで生成されます。
@@ -137,31 +161,68 @@ Tableau Desktop 2026.3.1 以降の **Tableau Studio** で開いているワー�
 
 ### 準備
 
-1. Tableau Desktop で **ヘルプ > 設定とパフォーマンス > External Client API Access** をオンにして再起動
-2. Python 3.10 以上 (または同梱 Python)
+1. Tableau Desktop 2026.3.1 以降で、Tableau Studio が使えること
+2. Tableau Desktop で **ヘルプ > 設定とパフォーマンス > External Client API Access** をオンにして再起動
+3. Python 3.10 以上 (または同梱 Python)
 
 ### 監視を始める
 
 `live_ci.bat` をダブルクリックすると、ブラウザでダッシュボード (http://127.0.0.1:8765/) が開きます。
 
 - Tableau Studio に接続できれば、開いているワークブックを監視します (保存前の編集も反映)。
-- 接続できない場合 (Tableau Plus のライセンスがない、External Client API が無効など) は、
+- 接続できない場合 (Tableau Studio が使えない、External Client API が無効など) は、
   ファイル選択ダイアログで選んだ保存済みワークブックを監視します。保存するたびに結果が更新されます。
 - `live_ci.bat` に .twbx / .twb をドラッグ&ドロップすると、そのファイルを監視します。
 - 接続できるかどうかは `python -m twbdoc studio-status` で確認できます (接続できれば終了コード 0、できなければ 6)。
 
-- **検出**: エラー / 警告 / 情報の件数と一覧。直前の編集で増えたものに「新規」バッジ
-- **変更履歴**: 計算フィールド・シート・ダッシュボード等の追加 / 削除 / 変更と、検出の新規 / 解消
+- **監視**: 上の帯に重要度ごとの件数、直前の変更での新規 / 解消、件数の推移。その下に、検出 (種類ごとに 1 行、
+  対象はチップ。チップを押すと内容・ヒント・ボタン) と変更履歴 (変更ごとに 1 行) を上下に並べます
+- **依存関係**: 計算フィールドかパラメーターを選ぶと、参照しているフィールド・パラメーター、それを使う計算フィールドと
+  ワークシートを図で表示し、計算式も出します。図のフィールドをクリックすると図はそのままで情報だけを切り替え、
+  ダブルクリック (または情報欄の「中心にする」) でそのフィールドを中心にします。「全体」でワークブック全体を表示。
+  指摘の「依存関係で見る」からも開けます
 - **設計書**: 最新の設計書 HTML
+- **編集**: 計算フィールドをその場で直す (Tableau Studio に接続しているときだけ。下記)
 
 各指摘の「依頼文をコピー」で、Tableau Agent に貼り付けて直してもらうための依頼文をコピーできます。
-幅が 600px 未満のとき (下記のパネルや狭いブラウザ) は、件数を 1 行にまとめ、指摘をカードで表示し、
-設計書はブラウザで開くリンクにします。
+幅が 600px 未満のとき (下記のパネルや狭いブラウザ) は、検出と変更履歴を縦に積み、依存関係のフィールドの一覧を
+プルダウンにし、設計書はブラウザで開くリンクにします。依存関係の図は、横に収まらなければ上から下に並べ、
+情報欄を画面の下に固定します。
 
 **Agent 版: Tableau Studio の横のパネルに表示する** — `install_skill.bat` が、
 ライブ画面を表示するワークスペース拡張機能を `ドキュメント\My Tableau Repository\Packages` に登録します。
 Tableau Studio の **[拡張機能]** メニューの「twbdoc Live CI」でパネルを開き、`live_ci.bat` を起動すると表示されます
-(ポート 8765 の場合。止めている間は起動方法を案内します)。パネルは表示するだけで、ワークブックには触れません。
+(ポート 8765 の場合。止めている間は起動方法を案内します)。パネルでも **編集** タブを使えます。
+
+### 編集: 計算フィールドと説明をその場で直す
+
+**編集** タブ (または「重複した計算式」「コメントのない長い計算式」「ダッシュボードの説明がない」
+「キャプションがない」などの指摘の「編集で直す」) から、Tableau Studio で開いているワークブックを直せます。
+
+- **重複した計算フィールドの統合**: 同じデータソースの中で式が同じ計算フィールドを 1 つにまとめます。
+  残す方を選ぶと (初期値は台帳で認定済みの名前、なければ使われている数が多い方)、もう一方を使っている
+  ワークシートと計算式を残す方に付け替え、もう一方を削除します。データ型・役割・表計算の設定が違うもの、
+  同じワークシートで両方を使っているものは統合しません (Tableau の画面で片方に置き換えてから統合してください)。
+- **式の解説コメント**: 計算式の先頭に `//` のコメントで解説を書きます (今の先頭のコメントは置き換えます)。
+  文面は入力します。`notes.json` に説明 (人が書いたもの、または twbdoc-explain の下書きを承認したもの) があれば初期値にします。
+  twbdoc 自身が文章を作ることはありません。
+- **説明とキャプション (アクセシビリティ)**: ダッシュボードの説明と、ワークシートのキャプションを書きます。
+  スクリーンリーダーの利用者は、これでビューの内容と使い方を知ります。
+  `notes.json` の文章 (twbdoc-a11y スキルの下書きを承認したものなど) を初期値にします。
+  - ダッシュボードの説明: 最初のオブジェクト (タイトルなら、その次) がテキストなら、その文章を置き換えます。
+    なければ、一番上 (タイトルの次) に高さを固定したテキストオブジェクトを足し、ほかのオブジェクトは少し下に詰まります。
+    スマホ用などのデバイスレイアウトは変えません。
+  - キャプション: 文章を書き、[ワークシート] > [キャプションを表示] もオンにします。
+
+書き込みは次の手順で行います。
+
+1. **プレビュー**: 変更前と変更後の式、付け替えるワークシートと計算フィールドを表示します。この時点では書き込みません。
+2. **適用**: 押したときだけ書き込みます。直前にワークブックを取り直し、プレビューのあとに変わっていれば止めます。
+   Tableau の検査 (`document:validate`) でエラーがあれば書き込みません。ワークブックは保存しません。
+3. **元に戻す**: 適用の直後なら、画面の「元に戻す」(Tableau の [編集] > [元に戻す] と同じ) で戻せます。
+
+保存済みファイルの監視 (Tableau Studio に接続していないとき) では編集できません。
+書き込みの要求は、画面に埋め込んだトークンと同じオリジンを確かめ、ほかのサイトからは受け付けません。
 
 ワークブックの隣の `<名前>.twbdoc/` に `spec.md` / `spec.html` / `findings.json` / `history.jsonl`
 を書き出します (未保存のワークブックはカレントフォルダの `twbdoc_live/`)。
@@ -171,12 +232,35 @@ Tableau Studio の **[拡張機能]** メニューの「twbdoc Live CI」でパ�
 cd app
 python -m twbdoc watch                  # Studio で開いているワークブックを監視
 python -m twbdoc watch book.twbx        # 保存済みファイルを監視 (Studio なし)
+python -m twbdoc watch --location book.twbx   # Studio で開いている .twbx を監視 (下記)
 python -m twbdoc watch --open --port 8765 --doc-interval 5 --out ./ci
 ```
 
+#### Tableau Studio で .twbx を開いているとき (`--location`)
+
+Tableau Studio で **.twbx** を開くと、Studio (External Client API) はワークブックの場所として
+展開した一時コピー (`...\AppData\Local\Temp\TableauTemp\<数字>\<名前>.twb`) しか返さず、
+開いた .twbx のパスは分かりません。一時フォルダは Tableau を閉じると消えるため、twbdoc はそこに書きません。
+ワークブックの隣のファイル (`notes.json`・`history.jsonl`・Live CI の出力) と、ワークブックのフォルダから探す
+設定 (`.twbdoc.json`)・台帳 (`twbdoc-catalog.json`) を使うには、開いた .twbx のパスを `--location` で指定してください。
+
+```bash
+live_ci.bat --location "C:\work\Superstore.twbx"                      # Live CI
+python -m twbdoc notes status --studio --location "C:\work\Superstore.twbx"
+python -m twbdoc review --studio --location "C:\work\Superstore.twbx"   # 保存済みの .twbx と比べる
+```
+
+- 指定が無いとき、`notes status` / `notes apply` はエラーで止まります (`--notes` で notes.json を直接指定しても構いません)。
+  `catalog apply` も台帳を作りません。
+- `review` / `fix-plan` / `catalog find` などは続けますが、比較の基準と履歴を使わず、設定と台帳はカレントフォルダから探します。
+- Live CI は説明 (notes.json) を読まず、出力はカレントフォルダの `twbdoc_live/` に書き、画面とコンソールに案内を出します。
+- カレントフォルダや「マイ Tableau リポジトリ」の `Workbooks` に同じ名前の .twbx があれば、案内に候補として表示します
+  (自動では使いません)。`.twb` を開いたときと、ファイルを直接指定したとき (`watch book.twbx` など) は指定不要です。
+- `export --studio` と `studio-status` の JSON の `temporary_copy` は、場所が一時コピーかどうかを示します。
+
 Tableau は変更イベントを提供しないため、`GET /v0/workbook` を 2 秒ごと、
 ワークブック全体の XML (`GET /v0/workbook/document`) を構成変化時と最大 5 秒ごとに取得します。
-通信は 127.0.0.1 のみ・読み取り専用で、ワークブックを変更することはありません。
+通信は 127.0.0.1 のみです。ワークブックを変更するのは、下記の **編集** で人が「適用」を押したときだけです。
 
 ### CI チェック (check)
 
@@ -208,6 +292,17 @@ python -m twbdoc check *.twbx --fail-on warning          # 警告以上で終了
 | `naming-kind-mismatch` | 警告 | 名前が別の種類の規則に合っている (`lod_` なのに式が LOD でない等)。式を変えたときに名前が追従していない |
 | `naming-whitespace` | 情報 | 名前の前後の空白・連続した空白・全角スペース (設定不要) |
 | `magic-number` | 情報 (同じ数値が複数の計算式にあれば警告) | 比較 (`>` / `=` など) に直書きされた数値。パラメーターか名前の付いた計算フィールドにする |
+| `a11y-text-contrast` | 警告 (ツールヒントは情報) | 文字の色と背景のコントラスト比が WCAG 2.2 AA の基準 (4.5:1、大きな文字は 3:1) 未満 |
+| `a11y-color-vision` | 警告 | 色の割り当てに、1 型・2 型・3 型の色覚で見分けにくい組がある (赤と緑の連続パレットを含む) |
+| `a11y-color-only` | 情報 | 色だけで値を区別している (同じフィールドが形状・ラベル・行や列にない) |
+| `a11y-too-many-colors` | 警告 | 1 つのビューの色が多すぎる (既定 10 色を超える) |
+| `a11y-small-font` | 警告 | 小さすぎる文字 (既定 9pt 未満) |
+| `a11y-filter-control` | 情報 | スライダー・入力欄など、WCAG に適合しないフィルター・パラメーターの表示形式 |
+| `a11y-hover-action` | 警告 | マウスを乗せたときだけ動くアクション (キーボード・スクリーンリーダーで使えない) |
+| `a11y-reading-order` | 情報 | ダッシュボードの最初のオブジェクトがタイトルでも説明のテキストでもない |
+| `a11y-dashboard-description` | 情報 | ダッシュボードに説明のテキストオブジェクトがない |
+| `a11y-all-caps-title` | 情報 | すべて大文字のタイトル |
+| `a11y-sheet-caption` | 情報 | ダッシュボードに置いたワークシートに、キャプションがない |
 
 ワークブックと同じフォルダ (または親フォルダ) の `.twbdoc.json` でルールを調整できます。
 
@@ -286,6 +381,33 @@ LOD 計算・表計算・ブール型は、規則を書かなければ `calc` �
 { "magic_numbers": { "allow": [0.5, 12] } }
 ```
 
+#### アクセシビリティ (`accessibility`)
+
+`a11y-*` のルールは、WCAG 2.2 AA (JIS X 8341-3 と同等) と Tableau 公式ヘルプのアクセシビリティの推奨に
+沿って、色・文字・ダッシュボードの構成を機械的に検査します。説明文や代替テキストの内容は判定しません。
+しきい値は `accessibility` で変えられます (書かなければ下の値)。
+
+```json
+{
+  "accessibility": {
+    "min_font_size": 9,
+    "max_colors": 10,
+    "text_contrast": 4.5,
+    "large_text_contrast": 3,
+    "min_color_difference": 10
+  }
+}
+```
+
+- `min_font_size`: これより小さい文字を指摘します (pt)。Tableau の案内に最小値はないため、既定は 9pt です。
+- `max_colors`: 1 つのビューで使ってよい色の数。
+- `text_contrast` / `large_text_contrast`: 文字のコントラスト比の基準。大きな文字は 18pt 以上、または太字で 14pt 以上です。
+- `min_color_difference`: 2 色を見分けられるとみなす色差 (ΔE00)。色覚の型ごとの見え方は
+  Machado ほか (2009) の近似で計算します。
+
+色の割り当て (パレット) は、色を割り当てたり選び直したりしたときだけワークブックに保存されます。
+既定のパレットのままの色は検査できません。個別のルールを止めるときは `rules` に `"off"` を書きます。
+
 ### ワークブックの構造を JSON で出力する (export)
 
 ```bash
@@ -302,8 +424,9 @@ python -m twbdoc export --studio                 # 編集中のワークブッ�
 ### Tableau Agent スキル (検出 → 修正提案 → 承認後に修正) — Agent 版のみ
 
 `install_skill.bat` をダブルクリックすると、
-`ドキュメント\My Tableau Repository\Tableau Agent\skills` に 3 つのスキル
-(**twbdoc-ci**: CI チェック、**twbdoc-explain**: 説明文の作成、**twbdoc-review**: 公開前レビュー) が入ります。
+`ドキュメント\My Tableau Repository\Tableau Agent\skills` に 4 つのスキル
+(**twbdoc-ci**: CI チェック、**twbdoc-explain**: 説明文の作成、**twbdoc-review**: 公開前レビュー、
+**twbdoc-a11y**: アクセシビリティ) が入ります。
 その後、Tableau Agent のチャットで `/reload-skills` を実行します。
 スキルはインストール時に見つけた Python (同梱 Python を優先) で動くため、
 Python 未導入の PC でも配布用 zip のまま使えます。「CI チェックして」と頼むと、
@@ -318,6 +441,12 @@ Python 未導入の PC でも配布用 zip のまま使えます。「CI チェ�
 「ダッシュボードと計算式の説明を書いて」と頼むと、**twbdoc-explain** スキルが、
 ワークブックとダッシュボードの目的・読み方、計算フィールドの意味、用語集の下書きを作って見せ、
 **承認したものだけ**を下記の `notes.json` に保存します。
+
+「アクセシビリティを直して」「キャプションを書いて」と頼むと、**twbdoc-a11y** スキルが、
+`a11y-*` の指摘を説明し、ダッシュボードの説明 (目的・見方・フィルターと凡例の使い方・キーボードでの操作) と
+ワークシートのキャプションの下書きを作って見せ、**承認したものだけ**を `notes.json` に保存します。
+ワークブックへの書き込みは、Live CI の **編集** タブで、プレビューを見てから利用者が「適用」します。
+画像の代替テキストは、XML の保存場所が分かっていないため対象外です。
 
 「公開前にレビューして」と頼むと、**twbdoc-review** スキルが、保存済みのファイル (または指定した版) との差分、
 直った問題・残っている問題、Live CI の変更履歴から、変更の要約・公開前のチェック項目・
@@ -345,6 +474,8 @@ python -m twbdoc fix-plan --studio                     # まとめて直せる�
 - AI が書いた説明には「AI による説明」と、内容の確認を促す一文を付けます。
 - 各項目の `source` は `"ai"` か `"human"` です。`notes.json` を手で直したら `"human"` に変えてください。
   `"human"` の項目は、スキルが下書きで上書きしません。
+- ダッシュボードの `description` (ダッシュボードに置く説明) と、`worksheets` の `caption` (キャプション) は、
+  Live CI の編集タブでワークブックに書き込む文章です (アクセシビリティ)。
 - 計算フィールドの説明には、書いたときの計算式のハッシュを保存します。
   その後に式が変わると「説明が古い可能性があります」と表示します (コメントや空白だけの変更は対象外)。
 
@@ -356,6 +487,8 @@ python -m twbdoc notes apply book.twbx --draft draft.json --source human  # 自�
 
 `notes apply` は計算式のハッシュを付け、`"human"` の項目を守って結合します
 (`--dry-run` で保存せずに結果だけ確認)。twbdoc 本体は生成 AI を使いません。
+`--studio` で Tableau Studio の .twbx を使うときは、開いた .twbx のパスを `--location` で指定します
+([上記](#tableau-studio-で-twbx-を開いているとき---location))。
 
 ### 意味の台帳 (twbdoc-catalog.json) とワークブック横断の照合
 
@@ -390,7 +523,8 @@ python -m twbdoc notes apply book.twbx --draft draft.json --source human  # 自�
 - `formula` は表示名で書いた式です。空白・大文字小文字・コメント・データソース名の違いは無視して比べ、
   ほかの計算への参照は中身の式に展開して比べます (参照先の名前を変えても一致します)。
 
-`check`・`review`・`fix-plan`・Live CI は、ワークブック (Studio で未保存ならカレントフォルダ) から
+`check`・`review`・`fix-plan`・Live CI は、ワークブック (Studio で未保存のときと、.twbx を開いていて
+`--location` が無いときはカレントフォルダ) から
 親フォルダへ遡って台帳を探し (`--catalog` で指定も可)、見つかれば次のルールを加えます。
 Live CI は台帳を書き換えると検査し直します。
 
@@ -421,7 +555,7 @@ python -m twbdoc catalog export --model orders --time-dimension order_date -o me
 **Agent 版**: twbdoc-ci スキルは、新しい計算フィールドを書く前に `catalog find` で台帳を探し、
 認定済みの定義があればそれを使います。無ければ通常どおり書き、承認を得てから台帳に「候補」として登録します
 (スキルからは認定・廃止予定にできません)。`catalog find` / `apply` / `status` に `--studio` を付けると、
-Tableau Studio で開いているワークブックの保存先から台帳を探します。
+Tableau Studio で開いているワークブックの保存先から台帳を探します (.twbx は `--location` でパスを指定)。
 
 `catalog scan` は台帳のルールに加えて、ワークブックをまたいで「同じ式で名前が違う」
 (`catalog-same-formula`) と「同じ名前で式が違う」(`catalog-same-name`) を探し、
@@ -448,6 +582,7 @@ twbdoc は DWH に書き込みません。
 | 章 | 内容 |
 | --- | --- |
 | 目次 | 章・節へのリンク付き目次 (GitHub / VS Code のプレビューでジャンプ可能) |
+| 相談・引き継ぎ用のまとめ | 先頭に置く、章番号なしの短いまとめ (下記参照) |
 | 1. ワークブック概要 | バージョン・作成ビルド・各要素の個数 |
 | 2. データソースと前処理 | 接続一覧 (ファイル/サーバー)、データモデル図 (Mermaid 統合図 1 枚: 枠=論理テーブル、点線=リレーションシップ、実線=結合、内枠=ユニオン、キー項目を型付き表示)、リレーションシップ・結合・ユニオンの条件テーブル、フィールド設定の変更 (名前変更・型変更・非表示・地理的役割)、データソースフィルター・抽出フィルター、ライブ/抽出の別。リレーションシップ・結合の定義が残っていないワークブック (抽出専用など) ではテーブル+列一覧の構成図を表示 |
 | 3. ダッシュボード構成 | プレビュー画像 (ワークブック内蔵サムネイル)、サイズ、レイアウト構成 (インデント付きリスト + レイアウト簡略図 SVG)。固定サイズのダッシュボードは Tableau の「位置/サイズ」パネルと同じピクセル表記 |
@@ -460,9 +595,25 @@ twbdoc は DWH に書き込みません。
 | 10. 別名 | フィールドごとの「元の値 → 別名」対応表 |
 | 11. 書式設定 | フォント名・サイズ・色などの GUI 設定 (ワークブック / ワークシート / ダッシュボード別) |
 | 12. 健康診断 | 保守リスクの機械チェック: 未使用の計算フィールド/パラメーター、重複した計算式、抽出の行数制限 (⚠ 警告)、ダッシュボード未配置シート、未使用データソース、深い依存チェーン、コメント記載率 (ℹ 情報)。警告数は 1 章の概要にも表示 |
-| 13. テーブル別フィールド一覧 (参考) | 全フィールドの名前・型と、実データからサンプリングした代表値 (下記参照) |
+| 13. アクセシビリティ | 色に置いたフィールドの色と、1 型・2 型・3 型の色覚での見え方 (色見本付き)。`a11y-*` の検査結果 (既定のしきい値) |
+| 14. テーブル別フィールド一覧 (参考) | 全フィールドの名前・型と、実データからサンプリングした代表値 (下記参照) |
 
-## フィールドのサンプル値 (13 章)
+### 相談・引き継ぎ用のまとめ
+
+設計書の先頭に、引き継ぎやアナリティクス部門への相談で最初に渡すまとめを載せます。
+Teams・メール・問い合わせにそのまま貼れるプレーンテキストで、ひな形は 2 つです。
+
+- **引き継ぎ用**: 目的・ダッシュボード・データ (接続種別・ライブ/抽出・接続先)・ダッシュボードのフィルターとパラメーター・
+  主な計算フィールド (ダッシュボードで使うもの)・注意点 (健康診断の警告)。件数が多いときは「ほか n 件 (設計書の n 章)」と案内します。
+- **相談用**: 「相談したいこと」「期待する結果」「試したこと」「対象のダッシュボード・シート」を書く欄と、ワークブックの情報。
+
+HTML 版では、[コピー] でまとめをクリップボードに入れられます。サーバー名やファイルの場所を社外に出したくないときは、
+「接続先を含める」を外してからコピーしてください (Markdown 版には常に載ります)。
+目的・ダッシュボードの説明・計算フィールドの説明は notes.json から入ります。書いていなければ、目的は「(未記入)」、
+ダッシュボードは置いているシート名、計算フィールドは式 (コメントを除いて 1 行に縮めたもの) になります。
+Agent 版では、twbdoc-explain スキルで目的や説明を下書きできます。
+
+## フィールドのサンプル値 (14 章)
 
 twbx に同梱されたデータから、フィールドごとに重複を除いた代表値 (最大 5 件) を取得して表示します。
 ビジネスユーザーからの「このフィールドに何が入っているか見たい」という質問に設計書だけで答えられます。
@@ -521,8 +672,17 @@ python -m pytest tests/ --cov=twbdoc
 「URL に移動」/ Go to URL、「数値 (整数)」/ Number (whole))。
 設計書の記述と Tableau Desktop の画面表示が一致するため、対応付けが容易です。
 
+## ライセンス
+
+MIT License。[LICENSE](LICENSE) を参照してください。
+
+画面の色・書体の値は、デジタル庁デザインシステムのコードスニペット
+([design-system-example-components-html](https://github.com/digital-go-jp/design-system-example-components-html), MIT License, Copyright (c) 2025 デジタル庁) の
+デザイントークンを使っています (`app/twbdoc/theme.py`)。
+
 ## 参考
 
+- [デジタル庁デザインシステム](https://design.digital.go.jp/)
 - [Tableau Document Schemas (公式 XSD)](https://github.com/tableau/tableau-document-schemas)
 - [Tableau ヘルプ (日本語)](https://help.tableau.com/current/pro/desktop/ja-jp/default.htm)
 - [Tableau Help (English)](https://help.tableau.com/current/pro/desktop/en-us/default.htm)

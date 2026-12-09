@@ -28,6 +28,8 @@ from ..notes import load_notes, notes_path_for
 from ..parsers import parse_workbook
 from ..renderers import render
 from ..renderers.html import render_html
+from ..renderers.lineage import lineage_graph
+from .location import is_temporary_location, saved_location, temporary_location_message
 from .source import Snapshot, Source
 from .studio import StudioError
 
@@ -36,11 +38,15 @@ MAX_EVENTS = 100
 OutDir = Union[Path, Callable[[Snapshot], "Path | None"], None]
 
 
-def default_out_dir(snap: Snapshot) -> Path:
-    """保存済みならワークブックの隣の <名前>.twbdoc/、未保存ならカレントの twbdoc_live/。"""
-    if snap.location:
-        location = Path(snap.location)
-        return location.parent / f"{location.stem}.twbdoc"
+def default_out_dir(snap: Snapshot, location: Path | None = None) -> Path:
+    """保存先が分かればワークブックの隣の <名前>.twbdoc/、分からなければカレントの twbdoc_live/。
+
+    location は Studio で開いている .twbx の保存先 (--location)。指定が無く、Studio の
+    location が .twbx の一時コピー (TableauTemp) なら、一時フォルダには書かない。
+    """
+    path = saved_location(snap.location, location if snap.source == "studio" else None)
+    if path is not None:
+        return path.parent / f"{path.stem}.twbdoc"
     return Path.cwd() / "twbdoc_live"
 
 
@@ -60,9 +66,13 @@ class LiveState:
     events: list[dict] = field(default_factory=list)
     spec_markdown: str = ""
     spec_html: str = ""
+    # 依存関係タブのノードとエッジ (/api/lineage。state には含めない)
+    lineage: dict = field(default_factory=dict)
     out_dir: str = ""
     # 使っている台帳 ({"path", "entries", "certified"})。無ければ None
     catalog: dict | None = None
+    # 利用者への案内 (Studio の .twbx で保存先が分からないときなど)。無ければ空
+    notice: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -79,7 +89,19 @@ class LiveState:
             "events": self.events,
             "out_dir": self.out_dir,
             "catalog": self.catalog,
+            "notice": self.notice,
         }
+
+
+def _event_finding(finding: Finding) -> dict:
+    """変更履歴に載せる検出 (画面は category を短い見出しに使う)。"""
+    return {
+        "id": finding.id,
+        "rule": finding.rule,
+        "category": finding.category,
+        "target": finding.target,
+        "severity": finding.severity,
+    }
 
 
 class LiveRunner:
@@ -91,8 +113,11 @@ class LiveRunner:
         t: Translator = JA,
         interval: float = 2.0,
         catalog_path: Path | None = None,
+        location: Path | None = None,
     ) -> None:
         self.source = source
+        # Studio で開いている .twbx の保存先 (--location)。Studio は一時コピーの場所しか返さない
+        self.location = location
         # 台帳 (twbdoc-catalog.json)。指定が無ければワークブックのフォルダから遡って探す
         self.catalog_path = catalog_path
         self.out_dir = out_dir
@@ -106,6 +131,8 @@ class LiveRunner:
         self._prev_findings: tuple[Finding, ...] | None = None
         self._last_out = ""
         self._prev_sheet_ids: dict[str, str] | None = None
+        # 削除した項目も表示名で履歴に出すため、前回の表示名を持つ
+        self._prev_labels: dict[str, str] = {}
         # notes.json だけが変わったときも設計書を作り直すため、最後の取得結果と更新時刻を持つ
         self._last_snap: Snapshot | None = None
         self._notes_mtime: float | None = None
@@ -156,10 +183,31 @@ class LiveRunner:
 
     # --- 処理 ---------------------------------------------------------------
 
-    @staticmethod
-    def notes_path(snap: Snapshot) -> Path | None:
-        """保存済みのワークブックなら、その隣の <名前>.twbdoc/notes.json。"""
-        return notes_path_for(Path(snap.location)) if snap.location else None
+    def workbook_path(self, snap: Snapshot) -> Path | None:
+        """隣に notes.json などを置く基準のワークブック。分からなければ None。
+
+        Studio では --location を優先する。.twbx の一時コピーや未保存なら None。
+        """
+        return saved_location(snap.location, self.location if snap.source == "studio" else None)
+
+    def notes_path(self, snap: Snapshot) -> Path | None:
+        """保存先が分かれば、その隣の <名前>.twbdoc/notes.json。"""
+        path = self.workbook_path(snap)
+        return notes_path_for(path) if path is not None else None
+
+    def _notice(self, snap: Snapshot) -> str:
+        """.twbx の一時コピーで保存先が分からないときの案内。"""
+        if self.workbook_path(snap) is not None or not is_temporary_location(snap.location):
+            return ""
+        t = self.t
+        return temporary_location_message(
+            snap.title, t,
+            t("notes.json・出力・台帳の場所", "where notes.json, the outputs and the catalog are"),
+            t("説明 (notes.json) は読まず、出力と台帳はカレントフォルダを使います。",
+              "Descriptions (notes.json) are not read; the outputs and the catalog use the "
+              "current folder."),
+            option="--location",
+        )
 
     def _notes_mtime_of(self, snap: Snapshot) -> float | None:
         path = self.notes_path(snap)
@@ -182,9 +230,7 @@ class LiveRunner:
             return None  # 壊れた notes.json があっても監視は止めない
 
     def _catalog_key_of(self, snap: Snapshot) -> tuple[Path, float] | None:
-        path = self.catalog_path or find_catalog(
-            Path(snap.location) if snap.location else Path.cwd()
-        )
+        path = self.catalog_path or find_catalog(self.workbook_path(snap) or Path.cwd())
         try:
             return (path, path.stat().st_mtime) if path is not None else None
         except OSError:
@@ -213,10 +259,11 @@ class LiveRunner:
         findings = run_checks(workbook, t, extra, self.config, catalog)
         current = snapshot(workbook)
         sheet_renames = renames_from_ids(self._prev_sheet_ids, snap.sheet_ids)
+        labels = labels_for(workbook)
         changes = diff_snapshots(
             self._prev_snapshot,
             current,
-            labels_for(workbook),
+            {**self._prev_labels, **labels},
             t,
             renames={"worksheet": sheet_renames, "dashboard": sheet_renames},
         )
@@ -238,8 +285,8 @@ class LiveRunner:
             "unsaved": snap.unsaved,
             "initial": self._prev_snapshot is None,
             "changes": [c.to_dict() for c in changes],
-            "new": [{"id": f.id, "rule": f.rule, "target": f.target, "severity": f.severity} for f in new],
-            "resolved": [{"id": f.id, "rule": f.rule, "target": f.target, "severity": f.severity} for f in resolved],
+            "new": [_event_finding(f) for f in new],
+            "resolved": [_event_finding(f) for f in resolved],
             "summary": count_by_severity(findings),
         }
         report = to_report_dict(snap.title, findings, snap.fetched_at, snap.source)
@@ -247,6 +294,8 @@ class LiveRunner:
         self._prev_snapshot = current
         self._prev_findings = findings
         self._prev_sheet_ids = snap.sheet_ids
+        self._prev_labels = labels
+        lineage = lineage_graph(workbook, findings)
         with self.changed:
             state = self.state
             state.workbook = snap.title
@@ -258,9 +307,11 @@ class LiveRunner:
                 state.events = [event, *state.events][:MAX_EVENTS]
             state.spec_markdown = markdown
             state.spec_html = html
+            state.lineage = lineage
             state.status = self.source.status()
             state.error = ""
             state.out_dir = self._last_out
+            state.notice = self._notice(snap)
             state.catalog = None if catalog is None else {
                 "path": str(catalog.path) if catalog.path else "",
                 "entries": len(catalog.entries),
@@ -282,7 +333,10 @@ class LiveRunner:
     def _write_outputs(
         self, snap: Snapshot, markdown: str, html: str, report: dict, event: dict
     ) -> None:
-        out = self.out_dir(snap) if callable(self.out_dir) else self.out_dir
+        if self.out_dir is default_out_dir:
+            out = default_out_dir(snap, self.location)
+        else:
+            out = self.out_dir(snap) if callable(self.out_dir) else self.out_dir
         if out is None:
             return
         self._last_out = str(out)
@@ -304,6 +358,14 @@ class LiveRunner:
                 self.changed.wait(remaining)
             return self.state.version
 
+    def last_snapshot(self) -> Snapshot | None:
+        """最後に解析したワークブック (編集の候補を作るため)。"""
+        return self._last_snap
+
+    def current_catalog(self):
+        """最後に読んだ台帳 (無ければ None)。"""
+        return self._catalog
+
     def snapshot_state(self) -> dict:
         with self.changed:
             return self.state.to_dict()
@@ -311,6 +373,11 @@ class LiveRunner:
     def spec(self, kind: str) -> str:
         with self.changed:
             return self.state.spec_html if kind == "html" else self.state.spec_markdown
+
+    def lineage(self) -> dict:
+        """依存関係タブ用のノードとエッジ (まだ解析していなければ空)。"""
+        with self.changed:
+            return {"version": self.state.version, **(self.state.lineage or {"nodes": [], "edges": []})}
 
     def report(self) -> dict:
         with self.changed:

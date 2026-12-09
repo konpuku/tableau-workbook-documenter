@@ -80,6 +80,15 @@ class StudioSource:
             self._client = connect(self.discovery_dir, self.workbook)
         return self._client
 
+    def client(self) -> StudioClient:
+        """編集 (live/editor.py) 用に、接続中のクライアントを返す。"""
+        return self._ensure_client()
+
+    def invalidate(self) -> None:
+        """次の poll で必ず XML を取り直す (編集の適用・元に戻すの直後)。"""
+        self._last_doc_at = 0.0
+        self._last_fingerprint = None
+
     def poll(self) -> Snapshot | None:
         try:
             client = self._ensure_client()

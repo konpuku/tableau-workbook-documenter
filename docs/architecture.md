@@ -16,6 +16,7 @@ twbdoc (tableau-workbook-documenter) は、Tableau のワークブック (`.twbx
 | AI の書き込みは提案 | AI が書いたものには出典 (`source: "ai"`) を付け、人が書いたものを上書きしない | 人の判断を守り、AI の出力を後から見分けられるようにする |
 | ファイルが正本 | 設定・説明文・台帳は JSON ファイルで、Git で管理できる | 差分・レビュー・履歴をそのまま使える |
 | 用語は Tableau 公式ヘルプ表記 | 日英の文言は Tableau のヘルプに合わせる | 利用者が画面と同じ言葉で読める |
+| 見た目はデジタル庁デザインシステム | 色・書体・フォーカスは `theme.py` のデザイントークンだけを使う。ライトテーマのみ、Web フォントなし | 読みやすさとアクセシビリティ (コントラスト比 4.5:1 以上) をそろえ、オフラインでも同じに見せる |
 
 ## 2. 全体像
 
@@ -86,18 +87,24 @@ app/
 │   ├── parsers/            # XML → モデル (データソース・計算フィールド・シート・ダッシュボード…)
 │   ├── renderers/          # モデル → Markdown / HTML / export JSON (章ごと)
 │   ├── health.py           # 健康診断 (設計書の章。CI ルールの土台)
-│   ├── ci/                 # CI: ルール・設定・差分・レビュー・まとめて直す計画・台帳のルール
-│   ├── notes.py            # 説明文 (notes.json) の読み書き・結合
+│   ├── ci/                 # CI: ルール・設定・差分・レビュー・まとめて直す計画・台帳のルール・アクセシビリティ (a11y_rules.py)
+│   ├── notes.py            # 説明文 (notes.json) の読み書き・結合。ダッシュボードに置く説明とキャプションも持つ
 │   ├── catalog.py          # 意味の台帳 (twbdoc-catalog.json) の読み書き・検証・結合・式の正規化
 │   ├── promotion.py        # 計算の分類 (行レベル・集計・LOD・表計算) と昇格できるかの判定
 │   ├── semantic.py         # 認定済み指標をセマンティックレイヤー (dbt) の定義に書き出す
-│   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー
+│   ├── edits.py            # 計算フィールドの編集 (重複の統合・式の解説コメント) の XML の書き換え
+│   ├── text_edits.py       # キャプションとダッシュボードの説明の XML の書き換え (アクセシビリティ)
+│   ├── live/               # Studio の発見と取得、ファイル監視、監視ループ、HTTP + SSE サーバー、編集 (editor.py)、
+│   │                       #   Studio のワークブックの保存先 (location.py: .twbx の一時コピーの判定と --location)
 │   ├── sampler.py          # サンプル値 (hyper / csv / xlsx)
+│   ├── theme.py            # 画面の見た目 (デジタル庁デザインシステムのデザイントークン)
+│   ├── colors.py           # 色の計算 (コントラスト比・色覚の型ごとの見え方・色差 ΔE00)
 │   └── i18n.py             # 日英の訳語
 ├── skills/                 # Tableau Agent スキル (Agent 版のみ)
 │   ├── twbdoc-ci/          # 検査・修正・質問への回答・台帳の参照 (scripts/run_ci.cmd が入口)
 │   ├── twbdoc-explain/     # 説明文 (notes.json) の下書き
-│   └── twbdoc-review/      # 公開前レビュー
+│   ├── twbdoc-review/      # 公開前レビュー
+│   └── twbdoc-a11y/        # アクセシビリティ: ダッシュボードの説明とキャプションの下書き (notes.json)
 ├── studio_extension/       # Studio のパネル (ワークスペース拡張機能、Agent 版のみ)
 └── *.ps1                   # 起動・配布・インストール (UTF-8 BOM 付き)
 ```
@@ -112,6 +119,8 @@ app/
 1. `loader` が twbx を展開し、XML を安全に読む。
 2. `parsers` が XML から `Workbook` (モデル) を組み立てる。計算式の内部名 (`[Calculation_123]`) は表示名に置き換えた式も持つ。
 3. `renderers` が章ごとに Markdown を書き、HTML に変換する。`notes.json` があれば説明文を差し込み、AI が書いた説明には印を付ける。
+   先頭の「相談・引き継ぎ用のまとめ」(`renderers/brief.py`、章番号なし) は、ほかの章と同じモデル・notes・健康診断の結果から
+   プレーンテキストを作り、言語 `brief` のコードブロックに入れる。HTML ではコピーボタンと「接続先を含める」が付く。
 
 ### 4.2 CI チェック (`check`)
 
@@ -119,6 +128,7 @@ app/
 - `id` はルールと対象から作る **安定 ID** なので、編集しても同じ問題なら同じ ID になります。新規 / 解消の判定と、`.twbdoc.json` での除外に使います。
 - `.twbdoc.json` は親フォルダへ遡って探し、ルールごとの重要度の上書き・除外・命名規則・許可する数値を読みます。
 - 意味の台帳 (`twbdoc-catalog.json`) が見つかれば、台帳と照らし合わせるルールが加わります (6 章)。
+- アクセシビリティのルール (`a11y-*`、`ci/a11y_rules.py`) は、WCAG 2.2 AA と Tableau の推奨に沿って、色・文字・ダッシュボードの構成を見ます。色の割り当ては `parsers/colors.py` が `ColorEncoding` に、文字の色・太字・背景は `parsers/text_styles.py` が `TextStyle` に読み、計算は `colors.py` (標準ライブラリのみ) で行います。しきい値は `.twbdoc.json` の `accessibility` で変えられます。設計書の 13 章 (`renderers/accessibility.py`) も同じ関数を既定のしきい値で使います。
 - 終了コード: `--fail-on` 以上の検出があれば 5。GitHub Actions など本来の CI にもそのまま使えます。
 
 ### 4.3 Live CI (`watch` / live_ci.bat)
@@ -136,15 +146,51 @@ sequenceDiagram
             R-->>W: SSE (/events) で更新を通知
         end
     end
-    W->>R: GET /api/state, /spec.html
+    W->>R: GET /api/state, /api/lineage, /spec.html
 ```
 
 - Studio の発見: `%LOCALAPPDATA%\Tableau\Tableau\ExternalApi\<pid>.json` (localhost 以外の URL は無視)。トークンは表示しない。
 - 取得は 2 段階です。軽い `/v0/workbook` は毎回、重い XML は構成が変わったときと一定間隔ごとに取ります (計算式の編集はシート一覧に出ないため)。
 - 解析できない途中状態でも、前回の結果を残します。
 - `notes.json` と台帳は更新時刻を見ていて、変わればワークブックが同じでも作り直します。
-- サーバーは `127.0.0.1` だけで待ち受け、読み取り専用です。保存済みのワークブックなら `<名前>.twbdoc/` に `spec.md`・`spec.html`・`findings.json`・`history.jsonl` を書きます。
+- サーバーは `127.0.0.1` だけで待ち受けます。書き込むのは **編集** (4.3.1) で人が適用を押したときだけです。保存済みのワークブックなら `<名前>.twbdoc/` に `spec.md`・`spec.html`・`findings.json`・`history.jsonl` を書きます。
 - Studio がなければ、保存済みファイルの更新時刻を監視する方式に切り替えます。
+- 画面 (`assets/live.html`) のタブは **監視**・**依存関係**・**設計書**・**編集** です。
+  - 監視: 件数の帯 (重要度・直前の変更の新規/解消・推移) の下に、検出 (種類 = `Finding.category` ごとに 1 行、対象はチップ) と変更履歴を上下に並べます。
+  - 依存関係: `GET /api/lineage` (`renderers/lineage.py` の `lineage_graph`) のノード (計算フィールド・パラメーター・フィールド・ワークシート) とエッジを、画面の中で SVG に描きます。選んだフィールドの上流・下流と、ワークブック全体を切り替えられます。
+  - 変更履歴の新規・解消には `category` を付け、削除した項目は前回の表示名で出します。
+
+#### 4.3.1 編集 (重複の統合・式の解説コメント)
+
+```mermaid
+sequenceDiagram
+    participant W as ブラウザ / パネル
+    participant E as live/editor.py
+    participant X as edits.py
+    participant S as Tableau Studio
+    W->>E: POST /api/edit/preview
+    E->>S: GET /v0/workbook/document
+    E->>X: set_comment / merge (XML を書き換える)
+    E-->>W: 変更前後の要約 (まだ書き込まない)
+    W->>E: POST /api/edit/apply (人が適用を押す)
+    E->>S: GET document (プレビュー時と同じか確かめる)
+    E->>S: POST /v0/workbook/document:validate
+    E->>S: POST /v0/workbook/document
+    W->>E: POST /api/edit/undo (任意)
+    E->>S: POST /v0/workbook:undo
+```
+
+- External Client API には計算フィールド専用の編集がないため、ワークブックの XML を書き換えて適用します。
+  書き換えは `edits.py` と `text_edits.py` の決定的な関数だけで行い、文章は作りません
+  (コメント・説明・キャプションの文面は人の入力か `notes.json`)。
+- 説明は、最初のオブジェクト (タイトルなら、その次) がテキストならその文章を置き換え、なければ一番上の縦の
+  コンテナーのタイトルの次に、高さを固定したテキストのゾーンを足します (一番上が横並びなら縦のコンテナーで包む)。
+  キャプションは文章を書き、ウィンドウに `<card type='caption'>` を足して表示をオンにします。
+- 統合は、データソースの定義とワークシートの写しから消す方を取り除き、残りの参照 (式・column-instance・
+  シェルフ・フィルターなど) の内部名を付け替えます。データ型・役割・表計算の設定が違うもの、同じワークシートで
+  両方を使っているもの、内部名がほかのデータソースと重なるものは統合しません。
+- 書き込みの要求は Host・JSON の Content-Type・Origin・画面に埋め込んだトークンを確かめます。
+- 元に戻すは、適用のあとにワークブックが変わっていないときだけ受け付けます。
 
 ### 4.4 Tableau Agent スキル (Agent 版)
 
@@ -173,6 +219,11 @@ flowchart LR
 | `<名前>.twbdoc/spec.*`, `findings.json`, `history.jsonl` | ワークブックの隣 | twbdoc | Live CI の出力。`review` が履歴を読む |
 
 出典 (`source`) は `"ai"` か `"human"` です。人がファイルを手で直したら `"human"` にします。
+
+「ワークブックの隣」「ワークブックのフォルダ」は、Studio では `GET /v0/workbook` の `location` を基準にします。
+ただし Studio で .twbx を開くと、`location` は展開した一時コピー (`TableauTemp\<数字>\<名前>.twb`) で、
+元の .twbx のパスは API から分かりません。`live/location.py` が一時コピーを判定し、その場合は一時フォルダを
+使わずに、利用者が `--location` で指定した .twbx を基準にします (指定が無ければ「分からない」として扱い、案内を出す)。
 
 ## 6. 意味の台帳と育てるループ
 
@@ -222,11 +273,15 @@ flowchart LR
 | 設計書の章 | `parsers/` に解析、`model.py` に型、`renderers/` に出力。文言は `i18n` に |
 | スキルから使うコマンド | `commands.py` にサブコマンドを足し、`skills/twbdoc-ci/scripts/twbdoc_ci.py` の振り分けを足す |
 | 台帳の項目 | `catalog.py` の `CatalogEntry`・`parse_catalog`・`entry_to_dict` を同時に変え、`SCHEMA_VERSION` を検討する |
+| 画面の色・書体 | 色は直書きせず `theme.py` のトークンを使う (HTML は `var(--color-…)`、SVG は `color()`)。足りないトークンは DADS の値から `COLORS` に足す。Studio のパネル (`ext/index.html`) は値を直接書くので、`theme.py` と同じ値にする (テストが確認する) |
 
 挙動を変えたら `tests/` にテストを足します。CI は ubuntu / windows × Python 3.10 / 3.12 で動きます。
 
 ## 9. 制約と既知の限界
 
+- アクセシビリティの検査は、ワークブックに保存された値だけを見ます。既定のパレットの色は保存されないため検査できません。色覚の型ごとの見え方は近似 (Machado ほか 2009) で、説明文や代替テキストの内容は判定しません。
+- 画像の代替テキストは、ワークブックの XML のどこに保存されるかが分かっていないため、書き込みません。
+  追加したテキストオブジェクトの高さと位置は近似で、Tableau が置き直します。デバイスレイアウトは変えません。
 - External Client API にはイベント通知が無いため、Live CI はポーリングです。
 - External Client API と Tableau MCP には計算フィールドの削除が無いため、削除は利用者の手作業です。
 - 式の比較は文字列の正規化とハッシュによる決定的な照合です。意味の近さ (別の書き方で同じ計算) の判断は Agent に任せます。

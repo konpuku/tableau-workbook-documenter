@@ -18,6 +18,10 @@
 台帳 (twbdoc-catalog.json) は --catalog で指定するか、ワークブック (Studio で未保存なら
 カレントフォルダ) から親フォルダへ遡って探す。見つかれば check などの検査に台帳のルールが加わる。
 
+Studio で .twbx を開いているとき、Studio は展開した一時コピー (TableauTemp) の場所しか返さない。
+notes.json・履歴・設定・台帳を一時フォルダで扱わないよう、開いた .twbx を --location で受け取る
+(live/location.py)。
+
 既存の `python -m twbdoc <files>` (設計書生成) はそのまま動く。
 """
 
@@ -76,6 +80,7 @@ def studio_status_main(argv: list[str]) -> int:
 
     live_ci.ps1 が Studio 監視とファイル監視のどちらで起動するかの判定に使う。
     """
+    from .live.location import is_temporary_location
     from .live.studio import StudioError, connect
 
     parser = argparse.ArgumentParser(
@@ -106,6 +111,7 @@ def studio_status_main(argv: list[str]) -> int:
         workbook=info.get("title"),
         location=info.get("location"),
         unsaved=bool(info.get("unsavedChanges")),
+        temporary_copy=is_temporary_location(info.get("location")),
     )
     print(json.dumps(status, ensure_ascii=False))
     return EXIT_OK
@@ -252,6 +258,28 @@ def _load_studio(workbook_name: str | None, t: Translator, with_diagnostics: boo
     return EXIT_OK, workbook, info, diagnostics
 
 
+_LOCATION_HELP = (
+    "with --studio: the saved workbook (.twbx / .twb) that is open. Needed for a .twbx, "
+    "because Tableau Studio reports only its temporary unpacked copy; notes.json, the "
+    "history, .twbdoc.json and the catalog are kept next to / looked up from this file"
+)
+
+
+def _studio_location(info: dict, override: Path | None, t: Translator, what: str, then: str) -> Path | None:
+    """--studio のワークブックの保存先 (隣のファイルの基準)。
+
+    --location (override) があればそれ。.twbx の一時コピーで指定が無ければ、
+    一時フォルダは使わずに案内を表示して None を返す。未保存のときも None。
+    """
+    from .live.location import is_temporary_location, saved_location, temporary_location_message
+
+    location = saved_location(info.get("location"), override)
+    if location is None and is_temporary_location(info.get("location")):
+        title = str(info.get("title") or "")
+        print(t("[注意] ", "[Note] ") + temporary_location_message(title, t, what, then), file=sys.stderr)
+    return location
+
+
 def _check_studio(workbook_name: str | None, config, t: Translator):
     code, workbook, info, diagnostics = _load_studio(workbook_name, t, with_diagnostics=True)
     if workbook is None:
@@ -302,6 +330,7 @@ def _export_parser() -> argparse.ArgumentParser:
 
 
 def export_main(argv: list[str]) -> int:
+    from .live.location import is_temporary_location
     from .renderers.export_json import build_export
 
     args = _export_parser().parse_args(argv)
@@ -316,7 +345,12 @@ def export_main(argv: list[str]) -> int:
         if workbook is None:
             return code
         source = "studio"
-        extra = {"unsaved": bool(info.get("unsavedChanges")), "location": info.get("location")}
+        extra = {
+            "unsaved": bool(info.get("unsavedChanges")),
+            "location": info.get("location"),
+            # .twbx を開くと location は展開した一時コピー (保存先ではない)
+            "temporary_copy": is_temporary_location(info.get("location")),
+        }
     else:
         path = Path(args.file)
         try:
@@ -359,6 +393,7 @@ def _notes_parser() -> argparse.ArgumentParser:
         p.add_argument("file", nargs="?", help="the workbook (.twbx / .twb)")
         p.add_argument("--studio", action="store_true", help="use the workbook open in Tableau Studio")
         p.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
+        p.add_argument("--location", type=Path, default=None, help=_LOCATION_HELP)
         p.add_argument("--notes", type=Path, default=None,
                        help="notes.json to use (default: <workbook>.twbdoc/notes.json next to the workbook)")
         p.add_argument("--lang", choices=LANGUAGE_CHOICES, default="auto")
@@ -373,6 +408,7 @@ def _notes_parser() -> argparse.ArgumentParser:
 
 
 def notes_main(argv: list[str]) -> int:
+    from .live.location import is_temporary_location, saved_location, temporary_location_message
     from .notes import (
         load_notes,
         merge_notes,
@@ -392,8 +428,18 @@ def notes_main(argv: list[str]) -> int:
         code, workbook, info, _ = _load_studio(args.workbook, t)
         if workbook is None:
             return code
-        location = info.get("location")
-        notes_path = args.notes or (notes_path_for(Path(location)) if location else None)
+        location = saved_location(info.get("location"), args.location)
+        notes_path = args.notes or (notes_path_for(location) if location else None)
+        if notes_path is None and is_temporary_location(info.get("location")):
+            # 一時フォルダに保存すると Tableau を閉じたときに消えるので、保存先を聞く
+            message = temporary_location_message(
+                str(info.get("title") or ""), t, t("notes.json の場所", "where notes.json goes"),
+                t("一時フォルダには保存しません。", "It is not saved in the temporary folder."),
+            )
+            print(t("[エラー] ", "[Error] ") + message + "\n" + t(
+                "  (notes.json を --notes で直接指定することもできます)",
+                "  (Or give notes.json itself with --notes.)"), file=sys.stderr)
+            return EXIT_INPUT_ERROR
         if notes_path is None:
             print(t("[エラー] ワークブックがまだ保存されていないため、notes.json の場所が決まりません。"
                     "先にワークブックを保存するか、--notes で指定してください。",
@@ -444,6 +490,7 @@ def _target_parser(prog: str, description: str) -> argparse.ArgumentParser:
     parser.add_argument("file", nargs="?", help="the workbook (.twbx / .twb)")
     parser.add_argument("--studio", action="store_true", help="use the workbook open in Tableau Studio")
     parser.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
+    parser.add_argument("--location", type=Path, default=None, help=_LOCATION_HELP)
     parser.add_argument("--config", type=Path, default=None, help="path to .twbdoc.json")
     parser.add_argument("--catalog", type=Path, default=None, help=_CATALOG_HELP)
     parser.add_argument("--output", "-o", type=Path, default=None, help="write to this file instead of stdout")
@@ -464,7 +511,13 @@ def _load_checked(args, t: Translator):
         code, workbook, info, diagnostics = _load_studio(args.workbook, t, with_diagnostics=True)
         if workbook is None:
             return code, None, (), None, None
-        location = Path(info["location"]) if info.get("location") else None
+        location = _studio_location(
+            info, args.location, t,
+            t("保存済みのファイル・履歴・設定・台帳の場所", "where the saved file, history, settings and catalog are"),
+            t("比較の基準と履歴は使わず、設定と台帳はカレントフォルダから探します。",
+              "The saved version and history are not used; settings and the catalog are "
+              "looked up from the current folder."),
+        )
         sheet_names = {s.get("id", ""): s.get("name", "") for s in info.get("worksheets", []) or []}
         extra = studio_invalid_fields(diagnostics, sheet_names, t)
     else:
@@ -644,6 +697,7 @@ def _catalog_parser() -> argparse.ArgumentParser:
                        help="look for the catalog from the folder of the workbook open in "
                        "Tableau Studio (used by the Tableau Agent skills)")
         p.add_argument("--workbook", help="with --studio: pick the Tableau instance by workbook title/path")
+        p.add_argument("--location", type=Path, default=None, help=_LOCATION_HELP)
     return parser
 
 
@@ -651,7 +705,8 @@ def _catalog_start(args, t: Translator) -> tuple[int, Path | None]:
     """台帳を探し始めるフォルダ。--studio なら開いているワークブックの保存先、それ以外はカレント。
 
     (終了コード, フォルダ) を返す。Studio のワークブックが未保存ならフォルダは None、
-    Studio に接続できなければ終了コード 6。
+    Studio に接続できなければ終了コード 6。.twbx の一時コピーで --location が無いときも
+    フォルダは None (一時フォルダからは探さない)。
     """
     if not getattr(args, "studio", False):
         return EXIT_OK, Path.cwd()
@@ -662,8 +717,11 @@ def _catalog_start(args, t: Translator) -> tuple[int, Path | None]:
     except StudioError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
         return EXIT_STUDIO_UNAVAILABLE, None
-    location = info.get("location")
-    return EXIT_OK, Path(location).parent if location else None
+    location = _studio_location(
+        info, args.location, t, t("台帳の場所", "where the catalog is"),
+        t("台帳はカレントフォルダから探します。", "The catalog is looked up from the current folder."),
+    )
+    return EXIT_OK, location.parent if location else None
 
 
 def _catalog_not_found(t: Translator) -> int:
@@ -774,10 +832,12 @@ def _catalog_apply(args, t: Translator) -> int:
     path = args.catalog or find_catalog(start or Path.cwd())
     if path is None and start is None:
         # 未保存のワークブックでは、台帳を作る場所が決まらない
-        print(t("[エラー] ワークブックがまだ保存されていないため、台帳の場所が決まりません。"
-                "先にワークブックを保存するか、--catalog で指定してください。",
-                "[Error] The workbook has not been saved yet, so there is no place for the "
-                "catalog. Save the workbook first, or give --catalog."), file=sys.stderr)
+        print(t("[エラー] ワークブックの保存先が分からないため、台帳の場所が決まりません。"
+                "先にワークブックを保存するか (.twbx なら --location でそのパスを指定)、"
+                "--catalog で指定してください。",
+                "[Error] The workbook's saved location is unknown, so there is no place for the "
+                "catalog. Save the workbook first (for a .twbx, give its path with --location), "
+                "or give --catalog."), file=sys.stderr)
         return EXIT_INPUT_ERROR
     path = path or start / CATALOG_FILE_NAME
     existing = load_catalog(path, t) if path.is_file() else None
@@ -958,6 +1018,10 @@ def _watch_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("file", nargs="?", help="watch this saved .twb/.twbx instead of Tableau Studio")
     parser.add_argument("--workbook", help="pick the Tableau instance by workbook title/path")
+    parser.add_argument("--location", type=Path, default=None,
+                        help="the saved workbook (.twbx / .twb) open in Tableau Studio. Needed for a "
+                        ".twbx, because Studio reports only its temporary unpacked copy; notes.json, "
+                        "the outputs and the catalog are kept next to / looked up from this file")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--out", type=Path, default=None,
                         help="output folder for spec.md / findings.json / history.jsonl "
@@ -983,16 +1047,24 @@ def watch_main(argv: list[str]) -> int:
     args = _watch_parser().parse_args(argv)
     t = get_translator(args.lang)
     try:
-        config = load_config(args.config or find_config(Path(args.file) if args.file else Path.cwd()), t)
+        start = Path(args.file) if args.file else (args.location or Path.cwd())
+        config = load_config(args.config or find_config(start), t)
     except InvalidFileError as error:
         print(f"{t('[エラー]', '[Error]')} {error}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+    if args.file and args.location:
+        print(t("[エラー] --location は Tableau Studio を監視するときだけ指定できます。",
+                "[Error] --location is only for watching Tableau Studio."), file=sys.stderr)
         return EXIT_INPUT_ERROR
     if args.file:
         source = FileSource(Path(args.file), t)
     else:
         source = StudioSource(workbook=args.workbook, doc_interval=args.doc_interval)
     out_dir = None if args.no_output else (args.out or default_out_dir)
-    runner = LiveRunner(source, out_dir, config, t, interval=args.interval, catalog_path=args.catalog)
+    runner = LiveRunner(
+        source, out_dir, config, t, interval=args.interval, catalog_path=args.catalog,
+        location=args.location,
+    )
     try:
         server = LiveServer(runner, port=args.port)
     except OSError as error:
@@ -1005,9 +1077,13 @@ def watch_main(argv: list[str]) -> int:
         webbrowser.open(server.url)
     try:
         last_error = None
+        last_notice = ""
         while not runner.stopped:
             runner.tick()
             state = runner.snapshot_state()
+            if state["notice"] and state["notice"] != last_notice:
+                print(f"{t('[注意]', '[Note]')} {state['notice']}", file=sys.stderr)
+            last_notice = state["notice"]
             error = state["error"] or state["status"].get("error")
             if error and error != last_error:
                 print(f"{t('[待機]', '[Waiting]')} {error}", file=sys.stderr)

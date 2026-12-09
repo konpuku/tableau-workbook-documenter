@@ -6,12 +6,44 @@
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
+from typing import Iterable, Iterator
 
 from ..model import Dashboard, DashboardSize, Zone
 
 ZONE_TYPE_WORKSHEET = "worksheet"
 ZONE_TYPE_UNKNOWN = "unknown"
+ZONE_TYPE_TEXT = "text"
+ZONE_TYPE_TITLE = "title"
+
+# 読み上げ順で飛ばすゾーン (レイアウトのコンテナー・空白)
+LAYOUT_ZONE = re.compile(r"^(layout-|empty$|unknown$|blank$)")
+
+
+def walk_zones(zones: Iterable[Zone]) -> Iterator[Zone]:
+    """ゾーンを XML の順 (スクリーンリーダーの読み上げ順) にたどる。"""
+    for zone in zones:
+        yield zone
+        yield from walk_zones(zone.children)
+
+
+def reading_order(dashboard: Dashboard) -> list[Zone]:
+    """読み上げられるオブジェクト (レイアウトと空白を除く) を、読み上げ順に。"""
+    return [zone for zone in walk_zones(dashboard.zones) if not LAYOUT_ZONE.match(zone.zone_type)]
+
+
+def description_zone(dashboard: Dashboard) -> Zone | None:
+    """説明のテキスト: 最初のオブジェクト (タイトルなら、その次) がテキストなら、そのゾーン。
+
+    Live CI の編集 (edits.set_dashboard_text) が書き換えるのも、このゾーン。
+    """
+    objects = reading_order(dashboard)
+    if objects and objects[0].zone_type == ZONE_TYPE_TITLE:
+        objects = objects[1:]
+    if objects and objects[0].zone_type == ZONE_TYPE_TEXT:
+        return objects[0]
+    return None
 
 
 def parse_dashboards(root: ET.Element) -> tuple[Dashboard, ...]:
@@ -62,6 +94,8 @@ def _parse_zone(element: ET.Element) -> Zone:
         children=tuple(
             _parse_zone(child) for child in element.findall("zone")
         ),
+        mode=element.get("mode", ""),
+        zone_id=element.get("id", ""),
     )
 
 

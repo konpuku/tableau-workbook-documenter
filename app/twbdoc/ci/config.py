@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Iterable
 
 from ..errors import InvalidFileError
 from ..i18n import JA, Translator
+from .a11y_rules import AccessibilityConfig
 from .rules import SEVERITY_ORDER, Finding
 from .naming_rules import KIND_LABELS, PRESETS, NamingConfig, NamingRule
 from .number_rules import MagicNumberConfig
@@ -51,6 +52,7 @@ class CheckConfig:
     style: StyleConfig = field(default_factory=StyleConfig)
     naming: NamingConfig = field(default_factory=NamingConfig)
     magic_numbers: MagicNumberConfig = field(default_factory=MagicNumberConfig)
+    accessibility: AccessibilityConfig = field(default_factory=AccessibilityConfig)
     # 意味の台帳 (twbdoc-catalog.json)。設定ファイルではなく、コマンドが見つけて付ける
     catalog: "Catalog | None" = None
 
@@ -138,7 +140,49 @@ def load_config(path: Path | None, t: Translator = JA) -> CheckConfig:
         style=_load_style(data.get("style"), t),
         naming=_load_naming(data.get("naming"), t),
         magic_numbers=_load_magic_numbers(data.get("magic_numbers"), t),
+        accessibility=_load_accessibility(data.get("accessibility"), t),
     )
+
+
+_ACCESSIBILITY_KEYS = {
+    "min_font_size": float,
+    "max_colors": int,
+    "text_contrast": float,
+    "large_text_contrast": float,
+    "min_color_difference": float,
+}
+
+
+def _load_accessibility(data: object, t: Translator) -> AccessibilityConfig:
+    """"accessibility": {"min_font_size": pt, "max_colors": n, "text_contrast": 比,
+    "large_text_contrast": 比, "min_color_difference": ΔE00}"""
+    if data is None:
+        return AccessibilityConfig()
+    if not isinstance(data, dict):
+        raise InvalidFileError(t("accessibility の形式が不正です", "Invalid accessibility section"))
+    values: dict[str, float | int] = {}
+    for key, value in data.items():
+        kind = _ACCESSIBILITY_KEYS.get(key)
+        if kind is None:
+            raise InvalidFileError(
+                t(
+                    f"accessibility の項目が不正です: {key} (使える項目: {', '.join(_ACCESSIBILITY_KEYS)})",
+                    f"Unknown key in accessibility: {key} (valid keys: {', '.join(_ACCESSIBILITY_KEYS)})",
+                )
+            )
+        valid = (
+            not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and value > 0
+            and (kind is float or float(value).is_integer())
+        )
+        if not valid:
+            raise InvalidFileError(
+                t(f"accessibility.{key} は正の数にしてください: {value}",
+                  f"accessibility.{key} must be a positive number: {value}")
+            )
+        values[key] = kind(value)
+    return AccessibilityConfig(**values)
 
 
 def _load_magic_numbers(data: object, t: Translator) -> MagicNumberConfig:

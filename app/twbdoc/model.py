@@ -54,6 +54,11 @@ class TextStyle:
     source: str = "text"
     font_size: float | None = None
     font_names: tuple[str, ...] = ()
+    # アクセシビリティの検査用 (parsers/text_styles.py)
+    # runs: 文字のある部分の (色 '#rrggbb', サイズ, 太字) の組 (重複なし)。未指定の色は空、サイズは None
+    # background: 背景色 ('#rrggbb')。指定がなければ空 (白とみなす)
+    runs: tuple[tuple[str, float | None, bool], ...] = ()
+    background: str = ""
 
 
 @dataclass(frozen=True)
@@ -313,6 +318,9 @@ class Worksheet:
     filters: tuple[WorksheetFilter, ...] = ()
     used_columns: tuple[str, ...] = ()
     table_calcs: tuple[PillTableCalc, ...] = ()
+    caption: str = ""
+    # ワークシートの [キャプションを表示] がオンか (<window> の <card type='caption'>)
+    caption_shown: bool = False
 
 
 @dataclass(frozen=True)
@@ -331,6 +339,9 @@ class Zone:
     w: int | None = None
     h: int | None = None
     children: tuple[Zone, ...] = ()
+    # フィルター・パラメーターの表示形式 (dropdown / checklist / slider など)。未指定は空
+    mode: str = ""
+    zone_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -373,3 +384,30 @@ class Workbook:
     shared_filters: tuple[WorksheetFilter, ...] = ()
     actions: tuple[DashboardAction, ...] = ()
     text_styles: tuple[TextStyle, ...] = ()
+    color_encodings: tuple[ColorEncoding, ...] = ()
+
+
+COLOR_CATEGORICAL = "categorical"
+COLOR_CONTINUOUS = "continuous"
+
+
+@dataclass(frozen=True)
+class ColorEncoding:
+    """ワークシートで色に置いたフィールドと、その色 (parsers/colors.py)。
+
+    field は '[データソース].[none:Region:nk]' 形式の参照。
+    colors はカテゴリーなら (値, '#rrggbb') の並び (色を割り当てたときだけ保存される)、
+    連続ならカスタムのパレットの色 (値は空)。palette は Tableau のパレット名 (分かるときだけ)。
+    has_shape / has_label / on_axis: 同じフィールドを形状・ラベル・行か列にも置いているか
+    (色だけに頼らずに区別できるか)。
+    """
+
+    worksheet: str
+    field: str
+    kind: str = COLOR_CATEGORICAL
+    palette: str = ""
+    colors: tuple[tuple[str, str], ...] = ()
+    mark_types: tuple[str, ...] = ()
+    has_shape: bool = False
+    has_label: bool = False
+    on_axis: bool = False

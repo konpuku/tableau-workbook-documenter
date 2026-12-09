@@ -15,6 +15,7 @@ from ..model import Workbook
 from ..sampler import SampleResult
 from .actions import render_actions
 from .anchors import gfm_slug
+from .brief import render_brief
 from .datasources import (
     field_list_datasources,
     render_datasources_prep,
@@ -32,6 +33,7 @@ from .sections import (
     render_styles,
     render_worksheets,
 )
+from .accessibility import render_accessibility
 from .table_calcs import render_table_calcs
 
 CH_OVERVIEW = 1
@@ -46,7 +48,8 @@ CH_TABLE_CALCS = 9
 CH_ALIASES = 10
 CH_STYLES = 11
 CH_HEALTH = 12
-CH_FIELD_LIST = 13
+CH_ACCESSIBILITY = 13
+CH_FIELD_LIST = 14
 
 
 def render(
@@ -75,6 +78,22 @@ def render(
     )
 
     body: list[str] = []
+    # 番号なしの章「相談・引き継ぎ用のまとめ」を 1 章の前に置く
+    body.extend(
+        render_brief(
+            workbook,
+            findings,
+            caption_map,
+            {
+                "dashboards": CH_DASHBOARDS,
+                "datasources": CH_DATASOURCES,
+                "calculations": CH_CALCULATIONS,
+                "health": CH_HEALTH,
+            },
+            t,
+            notes,
+        )
+    )
     body.extend(render_overview(workbook, CH_OVERVIEW, health_summary, t))
     body.extend(render_workbook_notes(notes, CH_OVERVIEW, t))
     body.extend(
@@ -96,6 +115,7 @@ def render(
     body.extend(render_aliases(workbook.datasources, CH_ALIASES, t))
     body.extend(render_styles(workbook.style_rules, CH_STYLES, t))
     body.extend(render_health(findings, CH_HEALTH, t))
+    body.extend(render_accessibility(workbook, CH_ACCESSIBILITY, caption_map, t))
     body.extend(render_field_list_chapter(workbook, samples, CH_FIELD_LIST, t))
 
     lines: list[str] = [

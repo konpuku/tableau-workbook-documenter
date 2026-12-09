@@ -215,6 +215,32 @@ class TestRunner:
         assert [(c["kind"], c["target"]) for c in sheet_changes] == [("changed", "地域別")]
         assert "単独シート → 地域別" in sheet_changes[0]["detail"]
 
+    def test_削除した計算フィールドは表示名で履歴に出る(self, studio: FakeStudio) -> None:
+        source = StudioSource(client=StudioClient(studio.instance()), doc_interval=0)
+        runner = LiveRunner(source, None)
+        runner.tick()
+        start = studio.xml.index("<column caption='利益率判定'")
+        end = studio.xml.index("</column>", start) + len("</column>")
+        studio.xml = studio.xml[:start] + studio.xml[end:]
+        assert runner.tick()
+        latest = runner.snapshot_state()["events"][0]
+        removed = [c for c in latest["changes"] if c["kind"] == "removed" and c["category"] == "calc"]
+        assert [c["target"] for c in removed] == ["利益率判定"]
+        # 新規・解消の検出には、画面の見出しに使う種類 (category) が付く
+        moved = latest["new"] + latest["resolved"]
+        assert moved and all(f["category"] for f in moved)
+
+    def test_依存関係のノードとエッジを持つ(self, studio: FakeStudio) -> None:
+        source = StudioSource(client=StudioClient(studio.instance()), doc_interval=0)
+        runner = LiveRunner(source, None)
+        assert runner.lineage()["nodes"] == []
+        runner.tick()
+        lineage = runner.lineage()
+        labels = {node["label"]: node for node in lineage["nodes"]}
+        assert labels["利益率"]["kind"] == "calc"
+        assert ["c:[Calculation_100]", "c:[Calculation_200]"] in lineage["edges"]
+        assert lineage["version"] == runner.snapshot_state()["version"]
+
     def test_Studio_停止中はエラー状態を配信する(self, tmp_path: Path) -> None:
         source = StudioSource(discovery_dir=tmp_path)
         runner = LiveRunner(source, None)
@@ -263,6 +289,9 @@ class TestServer:
                 assert json.loads(response.read())["schema"] == 1
             with opener.open(server.url + "spec.html", timeout=5) as response:
                 assert b"<html" in response.read().lower()
+            with opener.open(server.url + "api/lineage", timeout=5) as response:
+                lineage = json.loads(response.read())
+            assert lineage["nodes"] and lineage["edges"]
             with opener.open(server.url, timeout=5) as response:
                 assert b"twbdoc Live CI" in response.read()
             with opener.open(server.url + "events", timeout=5) as response:

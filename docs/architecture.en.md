@@ -16,6 +16,7 @@ structure, the data flows and the design rules. For usage, see the [README](../R
 | AI writes proposals | Anything AI writes carries `source: "ai"` and never overwrites what people wrote | Human judgement is protected and AI output stays identifiable |
 | Files are the source of truth | Settings, descriptions and the catalog are JSON files you can keep in Git | Diffs, reviews and history come for free |
 | Official Tableau terms | Japanese and English wording follows the Tableau help | Users read the same words as on screen |
+| Digital Agency Design System | Colours, typefaces and focus styles come only from the design tokens in `theme.py`; light theme only, no web fonts | Consistent readability and accessibility (contrast of 4.5:1 or more), and the same look offline |
 
 ## 2. Overview
 
@@ -86,18 +87,24 @@ app/
 │   ├── parsers/            # XML to model (data sources, calculated fields, sheets, dashboards…)
 │   ├── renderers/          # model to Markdown / HTML / export JSON (per chapter)
 │   ├── health.py           # health check (a documentation chapter; base of the CI rules)
-│   ├── ci/                 # CI: rules, config, diff, review, fix plan, catalog rules
-│   ├── notes.py            # descriptions (notes.json): read, write, merge
+│   ├── ci/                 # CI: rules, config, diff, review, fix plan, catalog rules, accessibility (a11y_rules.py)
+│   ├── notes.py            # descriptions (notes.json): read, write, merge; also dashboard descriptions and captions
 │   ├── catalog.py          # catalog (twbdoc-catalog.json): read, validate, merge, normalise formulas
 │   ├── promotion.py        # classify calculations (row, aggregate, LOD, table calc) and whether they can be promoted
 │   ├── semantic.py         # export certified metrics to a semantic layer definition (dbt)
-│   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server
+│   ├── edits.py            # XML rewrites for editing calculated fields (merge duplicates, formula comments)
+│   ├── text_edits.py       # XML rewrites for captions and dashboard descriptions (accessibility)
+│   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server, editing (editor.py),
+│   │                       #   the saved location of the Studio workbook (location.py: .twbx temporary copies, --location)
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
+│   ├── theme.py            # look and feel (Digital Agency Design System tokens)
+│   ├── colors.py           # colour maths (contrast ratio, colour vision simulation, ΔE00)
 │   └── i18n.py             # Japanese and English wording
 ├── skills/                 # Tableau Agent skills (Agent edition only)
 │   ├── twbdoc-ci/          # checks, fixes, questions, catalog lookups (entry point: scripts/run_ci.cmd)
 │   ├── twbdoc-explain/     # description drafts (notes.json)
-│   └── twbdoc-review/      # pre-publish review
+│   ├── twbdoc-review/      # pre-publish review
+│   └── twbdoc-a11y/        # accessibility: dashboard description and caption drafts (notes.json)
 ├── studio_extension/       # side pane in Studio (workspace extension, Agent edition only)
 └── *.ps1                   # launch, distribution, installation (UTF-8 with BOM)
 ```
@@ -114,6 +121,9 @@ Parsers and renderers meet only at the **intermediate model**. To add something,
    as `[Calculation_123]`) and with display names.
 3. `renderers` write Markdown per chapter and convert it to HTML. If `notes.json` exists, its
    descriptions are added, and AI-written ones are labelled.
+   The unnumbered "Summary for Handover and Support Requests" at the top (`renderers/brief.py`) builds plain text
+   from the same model, notes and health check results, inside a code block with the language `brief`. In HTML it
+   gets a Copy button and an "Include connections" checkbox.
 
 ### 4.2 CI checks (`check`)
 
@@ -124,6 +134,12 @@ Parsers and renderers meet only at the **intermediate model**. To add something,
 - `.twbdoc.json` is searched for from the workbook's folder upwards: severity overrides,
   exclusions, naming conventions and allowed numbers.
 - When a catalog (`twbdoc-catalog.json`) is found, the catalog rules are added (section 6).
+- The accessibility rules (`a11y-*`, `ci/a11y_rules.py`) check colours, text and dashboard
+  structure against WCAG 2.2 AA and Tableau's recommendations. `parsers/colors.py` reads colour
+  assignments into `ColorEncoding`, `parsers/text_styles.py` reads text colour, bold and background
+  into `TextStyle`, and `colors.py` (standard library only) does the maths. Thresholds live in the
+  `accessibility` section of `.twbdoc.json`. Chapter 13 of the documentation
+  (`renderers/accessibility.py`) runs the same checks with the default thresholds.
 - Exit code 5 when a finding at `--fail-on` or above exists, so it works in GitHub Actions too.
 
 ### 4.3 Live CI (`watch` / live_ci.bat)
@@ -141,7 +157,7 @@ sequenceDiagram
             R-->>W: notify over SSE (/events)
         end
     end
-    W->>R: GET /api/state, /spec.html
+    W->>R: GET /api/state, /api/lineage, /spec.html
 ```
 
 - Discovery: `%LOCALAPPDATA%\Tableau\Tableau\ExternalApi\<pid>.json` (non-localhost URLs are
@@ -151,9 +167,34 @@ sequenceDiagram
 - If the workbook cannot be parsed mid-edit, the previous results stay.
 - `notes.json` and the catalog are watched by modification time; a change re-renders even when
   the workbook is the same.
-- The server listens on `127.0.0.1` only and is read-only. For a saved workbook it writes
+- The server listens on `127.0.0.1` only. It writes to the workbook only when a person presses Apply in **Edit** (4.3.1). For a saved workbook it writes
   `spec.md`, `spec.html`, `findings.json` and `history.jsonl` to `<name>.twbdoc/`.
 - Without Studio it falls back to watching the saved file's modification time.
+- The page (`assets/live.html`) has four tabs: **Monitor**, **Lineage**, **Documentation** and **Edit**.
+  - Monitor: a strip of counts (severity, new/resolved in the last change, trend), then findings (one row per
+    kind, `Finding.category`, with targets as chips) above the change history.
+  - Lineage: nodes (calculated fields, parameters, fields, worksheets) and edges from `GET /api/lineage`
+    (`lineage_graph` in `renderers/lineage.py`), drawn as SVG in the page, either around the selected field or for
+    the whole workbook.
+  - History entries for new and resolved findings carry `category`; removed items keep their previous display name.
+
+#### 4.3.1 Editing (merging duplicates, formula comments)
+
+- The External Client API has no calculated-field editing, so `live/editor.py` rewrites the workbook XML
+  with the deterministic functions in `edits.py` and `text_edits.py` and applies it. No text is
+  generated: comments, descriptions and captions come from the user's input or `notes.json`.
+- A dashboard description replaces the first text object (after the title); if there is none, a
+  fixed-height text zone is added after the title in the top vertical container (a horizontal top
+  container is wrapped in a new vertical one). A caption is written and shown by adding
+  `<card type='caption'>` to the sheet's window.
+- Flow: preview (`GET /v0/workbook/document`, rewrite, show before/after, nothing written) → apply when the
+  person presses Apply (fetch again and stop if it changed, `POST /v0/workbook/document:validate`, then
+  `POST /v0/workbook/document`) → optional undo (`POST /v0/workbook:undo`, only if nothing changed since).
+- A merge removes the dropped field from the data source and the worksheet copies, then renames its
+  internal name in every remaining reference (formulas, column instances, shelves, filters and so on).
+  Fields with different data types, roles or table calculation settings, fields used together on one
+  worksheet, and internal names shared with another data source are not merged.
+- Write requests are checked for the Host, a JSON Content-Type, the Origin and the token embedded in the page.
 
 ### 4.4 Tableau Agent skills (Agent edition)
 
@@ -186,6 +227,12 @@ flowchart LR
 | `<name>.twbdoc/spec.*`, `findings.json`, `history.jsonl` | next to the workbook | twbdoc | Live CI output; `review` reads the history |
 
 `source` is `"ai"` or `"human"`. Set it to `"human"` when you edit a file by hand.
+
+In Studio, "next to the workbook" and "the workbook's folder" are based on `location` from
+`GET /v0/workbook`. When a .twbx is open, though, `location` is its temporary unpacked copy
+(`TableauTemp\<number>\<name>.twb`) and the API does not give the .twbx path. `live/location.py`
+detects the temporary copy; twbdoc then never uses that folder and instead uses the .twbx the
+user gives with `--location` (without it, the location is unknown and twbdoc says so).
 
 ## 6. The catalog and the loop that grows it
 
@@ -239,11 +286,18 @@ flowchart LR
 | A documentation chapter | Parsing in `parsers/`, types in `model.py`, output in `renderers/`, wording in `i18n` |
 | A command for the skills | Add a subcommand in `commands.py` and route it in `skills/twbdoc-ci/scripts/twbdoc_ci.py` |
 | A catalog field | Change `CatalogEntry`, `parse_catalog` and `entry_to_dict` together and consider `SCHEMA_VERSION` |
+| Colours or typefaces | Never hard-code colours: use the tokens in `theme.py` (`var(--color-…)` in HTML, `color()` in SVG). Add missing tokens to `COLORS` from the DADS values. The Studio pane (`ext/index.html`) writes the values directly, so keep them equal to `theme.py` (a test checks this) |
 
 Add tests in `tests/` whenever behaviour changes. CI runs on ubuntu / windows × Python 3.10 / 3.12.
 
 ## 9. Constraints and known limits
 
+- Accessibility checks only see what the workbook saves. Default palettes are not saved, so
+  they are not checked. Colour vision is simulated (Machado et al. 2009), and the content of
+  descriptions and alt text is not judged.
+- Alt text for images is not written, because where Tableau stores it in the workbook XML is not
+  known. The size and position of an added text object are approximate and Tableau lays it out
+  again; device layouts are not changed.
 - The External Client API has no events, so Live CI polls.
 - Neither the External Client API nor Tableau MCP can delete calculated fields; deleting is
   left to the user.

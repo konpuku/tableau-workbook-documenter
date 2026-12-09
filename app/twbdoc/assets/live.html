@@ -4,37 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>twbdoc Live CI</title>
+<meta name="twbdoc-token" content="__TWBDOC_TOKEN__">
 <style>
+/*twbdoc-theme*/
+/* 色はデジタル庁デザインシステムのトークン (サーバーが上の行に :root を差し込む) */
 :root {
-  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2430; --muted: #5d6878; --line: #e1e5ea;
-  --error: #c62828; --error-bg: #fdecec; --warning: #a15c00; --warning-bg: #fff4e0;
-  --info: #1f5fa8; --info-bg: #e8f1fb; --ok: #2e7d32; --accent: #1f5fa8; --new: #6a1b9a;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171c; --panel: #1c2027; --text: #e6e9ee; --muted: #9aa4b2; --line: #2c323c;
-    --error: #ff7b7b; --error-bg: #3a1f22; --warning: #ffb74d; --warning-bg: #3a2c17;
-    --info: #7fb3ff; --info-bg: #1b2a3e; --ok: #81c784; --accent: #7fb3ff; --new: #ce93d8;
-  }
+  --bg: var(--color-neutral-solid-gray-50); --panel: var(--color-neutral-white);
+  --text: var(--color-neutral-solid-gray-800); --muted: var(--color-neutral-solid-gray-600);
+  --line: var(--color-neutral-solid-gray-200);
+  --error: var(--color-semantic-error-2); --error-bg: var(--color-primitive-red-50);
+  --warning: var(--color-semantic-warning-orange-2); --warning-bg: var(--color-primitive-orange-50);
+  --info: var(--color-key-900); --info-bg: var(--color-key-50);
+  --ok: var(--color-semantic-success-2); --accent: var(--color-key-900);
+  --new: var(--color-primitive-purple-900);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
-  font: 14px/1.5 "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+  font: 14px/1.6 var(--font-family-sans); }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px;
   background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
 header h1 { font-size: 16px; margin: 0; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; }
 .dot.on { background: var(--ok); } .dot.off { background: var(--error); }
-.badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+.badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; white-space: nowrap; border: 1px solid var(--line); color: var(--muted); }
 .badge.unsaved { color: var(--warning); border-color: var(--warning); }
 .badge.new { color: var(--new); border-color: var(--new); }
 .muted { color: var(--muted); }
 main { padding: 16px; max-width: 1280px; margin: 0 auto; }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; cursor: pointer; }
-.card.active { outline: 2px solid var(--accent); }
-.card .n { font-size: 28px; font-weight: 600; }
-.card.error .n { color: var(--error); } .card.warning .n { color: var(--warning); } .card.info .n { color: var(--info); }
+/* 件数の帯: 重要度 (形・色・文字) → 直前の変更 → 推移 */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.sevc { display: inline-flex; align-items: baseline; gap: 6px; font: inherit; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer; color: var(--text); }
+.sevc b { font-size: 22px; line-height: 1.2; }
+.sevc.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sevc.error .ico, .sevc.error b { color: var(--error); }
+.sevc.warning .ico, .sevc.warning b { color: var(--warning); }
+.sevc.info .ico, .sevc.info b { color: var(--info); }
+.sevc.zero b, .sevc.zero .ico { color: var(--muted); }
+.delta { color: var(--muted); font-size: 13px; }
+.delta .up { color: var(--new); font-weight: 600; } .delta .down { color: var(--ok); font-weight: 600; }
+.trend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.trend polyline { fill: none; stroke: var(--warning); stroke-width: 1.5; }
+.trend circle { fill: var(--warning); }
+/* 監視タブ: 検出 (上) と変更履歴 (下) を 1 画面に */
+.mon { display: grid; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; height: var(--mon-h, 640px); }
+.mon > .panel { display: flex; flex-direction: column; min-height: 0; }
+.sec-h { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted);
+  margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.scroll { overflow: auto; min-height: 0; flex: 1 1 auto; }
+.grp { display: grid; grid-template-columns: 18px minmax(10em, 15em) 2.5em 1fr; align-items: start; gap: 8px;
+  padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.grp:last-child { border-bottom: none; }
+.grp .ico { font-size: 13px; line-height: 24px; }
+.grp.error .ico { color: var(--error); } .grp.warning .ico { color: var(--warning); } .grp.info .ico { color: var(--info); }
+.grp .cat { font-weight: 600; line-height: 24px; overflow-wrap: anywhere; }
+.grp .cnt { text-align: right; line-height: 24px; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.chip { font: inherit; font-size: 13px; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 1px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+.chip.open { border-color: var(--accent); background: var(--info-bg); }
+.chip .nb { color: var(--new); font-size: 11px; font-weight: 600; margin-left: 4px; }
+.detail { grid-column: 2 / -1; font-size: 13px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--bg); }
+.detail .hint { margin: 2px 0 4px; }
+.hist { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.hist:last-child { border-bottom: none; }
+.hist time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.hist .items { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
+.hist .it { overflow-wrap: anywhere; }
+.sign { font-weight: 600; margin-right: 2px; }
+.more { font: inherit; font-size: 12px; background: none; border: none; color: var(--accent); cursor: pointer; padding: 6px 12px; text-decoration: underline; }
+/* 依存関係タブ */
+.lin { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 480px; }
+.lin-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.lin-side input { margin: 8px; width: auto; }
+.lin-list { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: var(--mon-h, 640px); }
+.lin-list button { display: flex; gap: 6px; align-items: baseline; width: 100%; text-align: left; font: inherit; font-size: 13px;
+  background: none; border: none; border-left: 3px solid transparent; padding: 3px 10px; cursor: pointer; color: var(--text); overflow-wrap: anywhere; }
+.lin-list button.on { border-left-color: var(--accent); background: var(--info-bg); }
+.lin-list .k { color: var(--muted); font-size: 11px; white-space: nowrap; margin-left: auto; }
+.sev-ico.error { color: var(--error); } .sev-ico.warning { color: var(--warning); } .sev-ico.info { color: var(--info); }
+.lin-select { display: none; margin: 8px; font: inherit; }
+.lin-main { min-width: 0; display: flex; flex-direction: column; }
+.lin-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.seg button { font: inherit; font-size: 13px; padding: 2px 12px; border: 1px solid var(--accent); background: var(--panel); color: var(--accent); cursor: pointer; }
+.seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.seg button.on { background: var(--accent); color: var(--color-neutral-white); }
+.legend { color: var(--muted); font-size: 12px; }
+.lin-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; min-height: 0; }
+.graph { overflow: auto; padding: 12px; max-height: var(--mon-h, 640px); }
+.graph svg { display: block; }
+.graph text { font: 12px var(--font-family-sans); fill: var(--text); }
+.graph .edge { fill: none; stroke: var(--color-neutral-solid-gray-420); stroke-width: 1.2; }
+.graph .edge.hot { stroke: var(--accent); stroke-width: 1.8; }
+.graph .node { cursor: pointer; }
+.graph .node .sh { stroke-width: 1.2; }
+.graph .n-calc .sh { fill: var(--info-bg); stroke: var(--accent); }
+.graph .n-parameter .sh { fill: var(--panel); stroke: var(--new); }
+.graph .n-field .sh { fill: var(--bg); stroke: var(--color-neutral-solid-gray-420); }
+.graph .n-worksheet .sh { fill: var(--panel); stroke: var(--text); }
+.graph .node.focus .sh { stroke-width: 3; }
+/* 情報を表示しているノード (中心とは別。図はそのまま) */
+.graph .ring { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.graph .mk.error { fill: var(--error); } .graph .mk.warning { fill: var(--warning); } .graph .mk.info { fill: var(--info); }
+.lin-info { border-left: 1px solid var(--line); padding: 8px 12px; font-size: 13px; overflow: auto; max-height: var(--mon-h, 640px); }
+.lin-info .acts { margin-top: 8px; }
+.lin-info pre { margin: 4px 0; padding: 6px 8px; background: var(--bg); border-radius: 4px; white-space: pre-wrap;
+  overflow-wrap: anywhere; font: 12px/1.5 var(--font-family-mono); max-height: 10em; overflow: auto; }
+.lin-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0 0; }
+.lin-info dt { color: var(--muted); } .lin-info dd { margin: 0; overflow-wrap: anywhere; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
 .tabs button { background: none; border: none; color: var(--muted); padding: 8px 12px; cursor: pointer; font: inherit;
   border-bottom: 2px solid transparent; }
@@ -48,41 +125,71 @@ tr:last-child td { border-bottom: none; }
 .sev.error { color: var(--error); background: var(--error-bg); }
 .sev.warning { color: var(--warning); background: var(--warning-bg); }
 .sev.info { color: var(--info); background: var(--info-bg); }
-code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+code { font-family: var(--font-family-mono); font-size: 12px; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .empty { padding: 24px; text-align: center; color: var(--muted); }
-.event { padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.event:last-child { border-bottom: none; }
-.event ul { margin: 4px 0 0; padding-left: 20px; }
 .added { color: var(--ok); } .removed { color: var(--error); } .changed { color: var(--warning); }
 .resolved { color: var(--ok); }
 .banner { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: none; }
-iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0; background: #fff; }
+.notice { background: var(--warning-bg); border-left: 4px solid var(--warning); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; white-space: pre-line; overflow-wrap: anywhere; font-size: 13px; }
+iframe { width: 100%; height: calc(100vh - 260px); min-height: 480px; border: 0; background: var(--panel); }
 .table-wrap { overflow-x: auto; }
 .copy { font: inherit; font-size: 12px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line);
   background: var(--panel); color: var(--accent); cursor: pointer; white-space: nowrap; }
 .copy.done { color: var(--ok); border-color: var(--ok); }
-td .copy { margin-top: 4px; }
-.flist { list-style: none; margin: 0; padding: 0; }
-.fcard { padding: 8px 10px; border-bottom: 1px solid var(--line); }
-.fcard:last-child { border-bottom: none; }
-.fcard .top { display: flex; gap: 6px; align-items: center; }
-.fcard .tgt { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
-.fcard .top .copy { margin-left: auto; }
-.fcard .msg { margin-top: 2px; overflow-wrap: anywhere; }
-.fcard details { margin-top: 4px; font-size: 12px; color: var(--muted); }
-.fcard summary { cursor: pointer; }
 .speclink { display: none; padding: 16px; line-height: 2; }
-.speclink a { color: var(--accent); }
+/* 編集 */
+.edit-sec { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.edit-sec:last-child { border-bottom: none; }
+.edit-sec h2 { font-size: 15px; margin: 0 0 4px; color: var(--color-neutral-solid-gray-900); }
+.edit-sec > p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.group, .calc { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+.group label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; overflow-wrap: anywhere; }
+.group .use { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.calc .name { font-weight: 600; overflow-wrap: anywhere; }
+.calc pre, .preview pre { margin: 4px 0; padding: 6px 8px; background: var(--bg); border-radius: 4px;
+  white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--font-family-mono); }
+.calc textarea { width: 100%; min-height: 72px; font: 14px/1.5 var(--font-family-sans); padding: 6px 8px;
+  border: 1px solid var(--color-neutral-solid-gray-600); border-radius: 4px; }
+.note { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.note.lines { white-space: pre-line; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.btn { font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--panel); color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--color-neutral-white); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.blocked { color: var(--warning); font-size: 13px; margin-top: 4px; }
+.preview { border: 2px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin: 12px 16px; background: var(--info-bg); }
+.preview h2 { font-size: 15px; margin: 0 0 6px; }
+.preview ul { margin: 4px 0; padding-left: 20px; }
+.notice { margin: 12px 16px; padding: 8px 12px; border-radius: 8px; background: var(--info-bg); }
+.notice.ok { background: var(--color-primitive-green-50); }
+.notice.err { background: var(--error-bg); color: var(--error); }
+.filter-input { width: 100%; max-width: 360px; font: inherit; padding: 4px 8px; border: 1px solid var(--color-neutral-solid-gray-600); border-radius: 4px; }
 /* 狭い表示 (Tableau Studio の拡張機能パネル、幅 600px 未満のブラウザ) */
 html.narrow header { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
 html.narrow header h1 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
 html.narrow #source, html.narrow #hint { display: none; }
 html.narrow #updated { margin-left: 0; font-size: 11px; white-space: nowrap; }
 html.narrow main { padding: 8px 10px; }
-html.narrow .cards { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-html.narrow .card { display: flex; align-items: baseline; gap: 6px; padding: 2px 10px; border-radius: 14px; }
-html.narrow .card .n { font-size: 14px; }
+html.narrow .strip { gap: 6px; margin-bottom: 8px; }
+html.narrow .sevc { padding: 2px 10px; border-radius: 14px; }
+html.narrow .sevc b { font-size: 14px; }
+html.narrow .trend { display: none; }
+html.narrow .mon { display: block; height: auto; }
+html.narrow .mon > .panel { margin-bottom: 8px; }
+html.narrow .grp { grid-template-columns: 16px 1fr 2em; padding: 6px 8px; }
+html.narrow .grp .chips, html.narrow .detail { grid-column: 1 / -1; }
+html.narrow .hist { grid-template-columns: 4.5em 1fr; padding: 4px 8px; }
+html.narrow .lin { display: block; }
+html.narrow .lin-side { border-right: none; border-bottom: 1px solid var(--line); }
+html.narrow .lin-side input, html.narrow .lin-list { display: none; }
+html.narrow .lin-select { display: block; }
+html.narrow .lin-body { display: block; }
+html.narrow .graph { max-height: none; padding: 8px; }
+/* 狭い表示では情報欄を画面の下に固定し、図をクリックしながら読めるようにする */
+html.narrow .lin-info { position: sticky; bottom: 0; border-left: none; border-top: 2px solid var(--accent);
+  background: var(--panel); max-height: 40vh; }
 html.narrow .tabs { position: sticky; top: var(--header-h, 40px); z-index: 1; background: var(--bg);
   margin: 0 -10px 8px; padding: 0 10px; }
 html.narrow .tabs button { padding: 6px 8px; }
@@ -101,18 +208,27 @@ html.narrow #spec { display: none; }
 </header>
 <main>
   <div class="banner" id="banner"></div>
-  <div class="cards">
-    <div class="card error" data-sev="error"><div class="muted" data-i18n="error"></div><div class="n" id="n-error">0</div></div>
-    <div class="card warning" data-sev="warning"><div class="muted" data-i18n="warning"></div><div class="n" id="n-warning">0</div></div>
-    <div class="card info" data-sev="info"><div class="muted" data-i18n="info"></div><div class="n" id="n-info">0</div></div>
+  <div class="notice" id="notice" role="status" hidden></div>
+  <div class="strip">
+    <button class="sevc error" type="button" data-sev="error"><span class="ico" aria-hidden="true">●</span><span data-i18n="error"></span><b id="n-error">0</b></button>
+    <button class="sevc warning" type="button" data-sev="warning"><span class="ico" aria-hidden="true">▲</span><span data-i18n="warning"></span><b id="n-warning">0</b></button>
+    <button class="sevc info" type="button" data-sev="info"><span class="ico" aria-hidden="true">■</span><span data-i18n="info"></span><b id="n-info">0</b></button>
+    <span class="delta" id="delta"></span>
+    <span class="trend" id="trend"></span>
   </div>
   <div class="tabs">
-    <button class="active" data-tab="findings" data-i18n="findings"></button>
-    <button data-tab="history" data-i18n="history"></button>
+    <button class="active" data-tab="monitor" data-i18n="monitor"></button>
+    <button data-tab="lineage" data-i18n="lineage"></button>
     <button data-tab="spec" data-i18n="spec"></button>
+    <button data-tab="edit" data-i18n="edit"></button>
   </div>
-  <section id="tab-findings" class="panel table-wrap"></section>
-  <section id="tab-history" class="panel" hidden></section>
+  <section id="tab-monitor">
+    <div class="mon">
+      <section class="panel"><h2 class="sec-h"><span data-i18n="findings"></span><span id="find-count"></span></h2><div class="scroll" id="findings"></div></section>
+      <section class="panel"><h2 class="sec-h"><span data-i18n="history"></span></h2><div class="scroll" id="history"></div></section>
+    </div>
+  </section>
+  <section id="tab-lineage" class="panel" hidden></section>
   <section id="tab-spec" class="panel" hidden>
     <div class="speclink">
       <a id="spec-open" href="/spec.html" target="_blank" rel="noopener" data-i18n="openSpec"></a><br>
@@ -120,6 +236,7 @@ html.narrow #spec { display: none; }
     </div>
     <iframe id="spec" title="spec"></iframe>
   </section>
+  <section id="tab-edit" class="panel" hidden></section>
 </main>
 <script>
 (function () {
@@ -127,30 +244,96 @@ html.narrow #spec { display: none; }
   var I18N = {
     ja: { error: "エラー", warning: "警告", info: "情報", findings: "検出", history: "変更履歴", spec: "設計書",
       unsaved: "未保存の変更あり", connected: "接続中", disconnected: "未接続", updated: "最終更新 ",
-      severity: "重要度", rule: "ルール", target: "対象", message: "内容", none: "検出はありません 🎉",
-      waiting: "ワークブックを待っています…", isnew: "新規", initial: "監視開始", resolvedL: "解消: ",
-      newL: "新規の検出: ", noevents: "まだ変更はありません", studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
-      hintL: "修正のヒント", copy: "依頼文をコピー", copied: "コピーしました", copyManual: "次の文をコピーしてください:",
+      none: "検出なし", waiting: "ワークブックを待っています…", isnew: "新規", initial: "監視開始", noevents: "変更なし",
+      monitor: "監視", lineage: "依存関係", newN: "新規 {n}", resolvedN: "解消 {n}", lastChange: "直前の変更: ",
+      trendL: "推移 (エラー + 警告)", showAll: "すべて表示 ({n})", showLess: "最新 {n} 件だけ表示", toLineage: "依存関係で見る",
+      findCount: "{n} 件 / {g} 種類", filterOn: "絞り込み中: ",
+      search: "フィールドを探す", focusMode: "選んだフィールド", allMode: "全体", pick: "フィールドを選んでください。",
+      noLineage: "計算フィールドとパラメーターはありません。", formula: "計算式", dependsOn: "参照先", usedBy: "参照している計算フィールド",
+      usedIn: "使用しているワークシート", dsL: "データソース", sheetUses: "使用しているフィールド",
+      center: "中心にする", clickHint: "クリックで情報を表示 · ダブルクリックで中心にする",
+      legend: "長方形 = 計算フィールド / 六角形 = パラメーター / 角丸 = データソースのフィールド / タブ = ワークシート",
+      nodeKinds: { calc: "計算", parameter: "パラメーター", field: "フィールド", worksheet: "ワークシート" },
+      lineageStale: "Live CI のサーバーが更新前のまま動いているため、依存関係を表示できません。Live CI (live_ci.bat や twbdoc watch) をいったん閉じて、起動し直してください。", studio: "Tableau Studio", file: "保存済みファイル", fileHint: "保存すると更新されます (保存前の編集は Tableau Studio 接続時のみ反映)",
+      copy: "依頼文をコピー", copied: "コピーしました", copyManual: "次の文をコピーしてください:",
       openSpec: "設計書をブラウザで開く", copyUrl: "設計書の URL をコピー",
       prompt: "twbdoc-ci スキルで、次の指摘を直してください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
       catalogPrompt: "twbdoc-ci スキルで、台帳 (twbdoc-catalog.json) の定義に合わせて次の指摘を直してください。台帳そのものは変更しないでください。\n- 対象: {target}\n- 指摘: {message}\n- ルール: {rule} (id: {id})",
       catalog: "台帳 {n} 件 (認定 {c})",
       kinds: { added: "追加", removed: "削除", changed: "変更" },
-      cats: { calc: "計算フィールド", parameter: "パラメーター", worksheet: "ワークシート", dashboard: "ダッシュボード", datasource: "データソース", action: "アクション" } },
+      cats: { calc: "計算フィールド", parameter: "パラメーター", worksheet: "ワークシート", dashboard: "ダッシュボード", datasource: "データソース", action: "アクション" },
+      edit: "編集", fixHere: "編集で直す", editOff: "編集できません: ", undoL: "直前の編集: ", undo: "元に戻す",
+      dupTitle: "重複した計算フィールドの統合", dupLead: "式が同じ計算フィールドを 1 つにまとめます。残す方を選んでください。もう一方への参照は残す方に付け替え、もう一方は削除します。",
+      noDup: "式が同じ計算フィールドはありません。", use: "シート {s}・計算 {c}", suggested: " (おすすめ)", preview: "プレビュー",
+      cmtTitle: "式の解説コメント", cmtLead: "計算式の先頭に // のコメントで解説を書きます。文面は入力してください。notes.json に説明があれば初期値にします。",
+      noCalc: "計算フィールドはありません。", filterPh: "名前や式で絞り込む", current: "今のコメント", noneC: "なし", write: "コメントを書く",
+      noteL: "notes.json の説明 ({src})", noteStale: " — 式が変わったあとの説明です", src: { human: "人が記述", ai: "AI の下書きを承認" },
+      pvComment: "コメントの変更", pvMerge: "計算フィールドの統合", before: "変更前", after: "変更後",
+      keepL: "残す: ", dropL: "削除する: ", sheetsL: "付け替えるワークシート: ", calcsL: "付け替える計算フィールド: ", refsL: "付け替える参照: {n} か所", nothing: "なし",
+      pvWarn: "適用すると、Tableau で開いているワークブックが書き換わります (保存はしません)。直後なら [元に戻す] か、Tableau の [編集] > [元に戻す] で戻せます。",
+      apply: "適用", cancel: "やめる", applied: "適用しました: ", undone: "元に戻しました。", undoneDiff: "元に戻しましたが、内容が適用前と一致しません。Tableau の画面で確かめてください。",
+      working: "処理しています…",
+      txtTitle: "説明とキャプション (アクセシビリティ)", txtLead: "ダッシュボードの説明と、ワークシートのキャプションを書き込みます。スクリーンリーダーの利用者は、これでビューの内容と使い方を知ります。notes.json の文章 (twbdoc-a11y スキルの下書きを承認したものなど) を初期値にします。",
+      dashL: "ダッシュボード", sheetL: "ワークシート", curText: "今の文章", onDash: "配置先: {d}", capHidden: " (キャプションの表示はオフ)",
+      noteText: "notes.json の文章 ({src})", differs: "ワークブックの文章と notes.json の文章が違います", writeText: "文章を書く", noTexts: "ダッシュボードもワークシートもありません。",
+      pvCaption: "キャプションの変更", pvDesc: "ダッシュボードの説明の変更", showOn: "[キャプションを表示] もオンにします。",
+      inserted: "ダッシュボードの一番上 (タイトルの次) に、高さを固定したテキストオブジェクトを足します。ほかのオブジェクトは少し下に詰まります。",
+      deviceSame: "スマホ用などのデバイスレイアウトは変わりません。",
+      staleServer: "Live CI のサーバーが更新前のまま動いているため、編集を使えません。Live CI (live_ci.bat や twbdoc watch) をいったん閉じて、起動し直してください。",
+      editLoadFail: "編集の候補を読み込めませんでした: " },
     en: { error: "Errors", warning: "Warnings", info: "Info", findings: "Findings", history: "Changes", spec: "Documentation",
       unsaved: "Unsaved changes", connected: "Connected", disconnected: "Disconnected", updated: "Updated ",
-      severity: "Severity", rule: "Rule", target: "Target", message: "Message", none: "No findings 🎉",
-      waiting: "Waiting for the workbook…", isnew: "New", initial: "Started watching", resolvedL: "Resolved: ",
-      newL: "New findings: ", noevents: "No changes yet", studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
-      hintL: "How to fix", copy: "Copy request", copied: "Copied", copyManual: "Copy this text:",
+      none: "No findings", waiting: "Waiting for the workbook…", isnew: "New", initial: "Started watching", noevents: "No changes",
+      monitor: "Monitor", lineage: "Lineage", newN: "{n} new", resolvedN: "{n} resolved", lastChange: "Last change: ",
+      trendL: "Trend (errors + warnings)", showAll: "Show all ({n})", showLess: "Show the latest {n}", toLineage: "Show lineage",
+      findCount: "{n} findings / {g} kinds", filterOn: "Filtered: ",
+      search: "Find a field", focusMode: "Selected field", allMode: "Whole workbook", pick: "Choose a field.",
+      noLineage: "No calculated fields or parameters.", formula: "Formula", dependsOn: "Uses", usedBy: "Used by calculated fields",
+      usedIn: "Used on worksheets", dsL: "Data source", sheetUses: "Uses fields",
+      center: "Center on this", clickHint: "Click to show details · double-click to center",
+      legend: "rectangle = calculated field / hexagon = parameter / rounded = data source field / tab = worksheet",
+      nodeKinds: { calc: "Calc", parameter: "Parameter", field: "Field", worksheet: "Worksheet" },
+      lineageStale: "The lineage cannot be shown because the Live CI server is still running the version from before the update. Close Live CI (live_ci.bat or twbdoc watch) and start it again.", studio: "Tableau Studio", file: "Saved file", fileHint: "Updates when you save (unsaved edits need Tableau Studio)",
+      copy: "Copy request", copied: "Copied", copyManual: "Copy this text:",
       openSpec: "Open the documentation in the browser", copyUrl: "Copy the documentation URL",
       prompt: "Use the twbdoc-ci skill to fix this finding.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
       catalogPrompt: "Use the twbdoc-ci skill to fix this finding so that it follows the catalog (twbdoc-catalog.json). Do not change the catalog itself.\n- Target: {target}\n- Finding: {message}\n- Rule: {rule} (id: {id})",
       catalog: "Catalog: {n} entries ({c} certified)",
       kinds: { added: "Added", removed: "Removed", changed: "Changed" },
-      cats: { calc: "Calculated field", parameter: "Parameter", worksheet: "Worksheet", dashboard: "Dashboard", datasource: "Data source", action: "Action" } }
+      cats: { calc: "Calculated field", parameter: "Parameter", worksheet: "Worksheet", dashboard: "Dashboard", datasource: "Data source", action: "Action" },
+      edit: "Edit", fixHere: "Fix in Edit", editOff: "Editing is not available: ", undoL: "Last edit: ", undo: "Undo",
+      dupTitle: "Merge duplicate calculated fields", dupLead: "Merge calculated fields that have the same formula. Choose the one to keep; references to the other move to it, and the other is deleted.",
+      noDup: "No calculated fields share a formula.", use: "{s} sheets · {c} calcs", suggested: " (suggested)", preview: "Preview",
+      cmtTitle: "Formula comments", cmtLead: "Write an explanation as // comments at the top of the formula. Type the text; a description in notes.json is offered as the starting text.",
+      noCalc: "No calculated fields.", filterPh: "Filter by name or formula", current: "Current comment", noneC: "none", write: "Write comment",
+      noteL: "Description in notes.json ({src})", noteStale: " — written before the formula changed", src: { human: "written by a person", ai: "AI draft, approved" },
+      pvComment: "Change the comment", pvMerge: "Merge calculated fields", before: "Before", after: "After",
+      keepL: "Keep: ", dropL: "Delete: ", sheetsL: "Worksheets moved: ", calcsL: "Calculated fields updated: ", refsL: "References moved: {n}", nothing: "none",
+      pvWarn: "Applying changes the workbook open in Tableau (it is not saved). Right afterwards you can use Undo here or Edit > Undo in Tableau.",
+      apply: "Apply", cancel: "Cancel", applied: "Applied: ", undone: "Undone.", undoneDiff: "Undone, but the workbook does not match its state before the edit. Check it in Tableau.",
+      working: "Working…",
+      txtTitle: "Descriptions and captions (accessibility)", txtLead: "Write dashboard descriptions and worksheet captions. Screen reader users learn what a view shows and how to use it from them. Text in notes.json (such as approved drafts from the twbdoc-a11y skill) is offered as the starting text.",
+      dashL: "Dashboard", sheetL: "Worksheet", curText: "Current text", onDash: "On: {d}", capHidden: " (caption hidden)",
+      noteText: "Text in notes.json ({src})", differs: "The workbook text differs from notes.json", writeText: "Write text", noTexts: "No dashboards or worksheets.",
+      pvCaption: "Change the caption", pvDesc: "Change the dashboard description", showOn: "Show Caption is turned on as well.",
+      inserted: "A fixed-height text object is added at the top of the dashboard (below the title). Other objects move down slightly.",
+      deviceSame: "Device layouts (such as phone) are not changed.",
+      staleServer: "Editing is not available because the Live CI server is still running the version from before the update. Close Live CI (live_ci.bat or twbdoc watch) and start it again.",
+      editLoadFail: "Could not load the edit candidates: " }
   };
-  var L = I18N.ja, filter = null, lastVersion = -1, specVersion = -1, currentTab = "findings", state = null;
+  var L = I18N.ja, filter = null, lastVersion = -1, specVersion = -1, currentTab = "monitor", state = null;
+  var TOKEN = (document.querySelector('meta[name="twbdoc-token"]') || {}).content || "";
+  var EDIT_RULES = { "duplicate-formula": 1, "uncommented-complex-calc": 1, "comment-coverage": 1,
+    "a11y-dashboard-description": 1, "a11y-reading-order": 1, "a11y-sheet-caption": 1 };
+  // 説明とキャプションの指摘から開く項目 (openCalc と同じ鍵)
+  var TEXT_RULES = { "a11y-dashboard-description": "text:dash:", "a11y-reading-order": "text:dash:", "a11y-sheet-caption": "text:sheet:" };
+  var editData = null, preview = null, notice = null, openCalc = null, calcFilter = "", busy = false, drafts = {};
+  var scrollToOpen = false;
+  // 編集の候補を読み込めなかった理由 (null なら読み込めている)
+  var editFail = null;
+  // サーバーがトークンを差し込んでいなければ、更新前のサーバーが新しい画面を配っている
+  // (差し込みの目印をそのまま書くと、ここも置き換えられてしまうため前半だけで判定する)
+  var STALE_TOKEN = /^__TWBDOC_TOKEN/.test(TOKEN);
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -192,81 +375,668 @@ html.narrow #spec { display: none; }
     return template.replace("{target}", f.target).replace("{message}", f.message)
       .replace("{rule}", f.rule).replace("{id}", f.id);
   }
-  function copyButton(f) {
-    var btn = el("button", { class: "copy", type: "button", text: L.copy, title: requestText(f) });
-    btn.addEventListener("click", function () { copyText(requestText(f), btn, L.copy); });
-    return btn;
-  }
-
   function isNarrow() { return document.documentElement.classList.contains("narrow"); }
-
-  // 狭い表示: 表の代わりにカード (1 行目に重要度と対象、2 行目に内容、ヒントは折りたたみ)
-  function renderFindingCards(host, rows) {
-    var list = el("ul", { class: "flist" });
-    rows.forEach(function (f) {
-      var top = el("div", { class: "top" }, [
-        el("span", { class: "sev " + f.severity, text: L[f.severity] || f.severity }),
-        el("span", { class: "tgt", text: f.target }),
-        f.is_new ? el("span", { class: "badge new", text: L.isnew }) : null,
-        copyButton(f)
-      ]);
-      var card = el("li", { class: "fcard" }, [top, el("div", { class: "msg", text: f.message })]);
-      if (f.fix_hint) {
-        card.appendChild(el("details", {}, [el("summary", { text: L.hintL }), el("div", { text: f.fix_hint }),
-          el("div", {}, [el("code", { text: f.rule })])]));
-      }
-      list.appendChild(card);
-    });
-    host.appendChild(list);
+  function fmt(text, values) {
+    return Object.keys(values).reduce(function (s, k) { return s.split("{" + k + "}").join(values[k]); }, text);
   }
 
+  // --- 監視: 検出 (種類ごとに 1 行・対象はチップ・詳細はクリックで開く) -------------
+  var SEV_ORDER = { error: 0, warning: 1, info: 2 };
+  var SEV_ICON = { error: "●", warning: "▲", info: "■" };
+  var openFinding = null, showAllHistory = false, HISTORY_LIMIT = 20;
+
+  function lineageNodeFor(label) {
+    if (!lineageData) return null;
+    for (var i = 0; i < lineageData.nodes.length; i++) {
+      var n = lineageData.nodes[i];
+      if ((n.kind === "calc" || n.kind === "parameter") && n.label === label) return n;
+    }
+    return null;
+  }
+  function findingDetail(f) {
+    var copy = el("button", { class: "copy", type: "button", text: L.copy, title: requestText(f) });
+    copy.addEventListener("click", function () { copyText(requestText(f), copy, L.copy); });
+    var actions = el("div", { class: "row", style: "margin-top:2px" }, [copy, el("code", { class: "muted", text: f.rule })]);
+    if (EDIT_RULES[f.rule]) {
+      var fix = el("button", { class: "copy", type: "button", text: L.fixHere });
+      fix.addEventListener("click", function () {
+        if (f.rule === "uncommented-complex-calc") calcFilter = f.target;
+        if (TEXT_RULES[f.rule]) { openCalc = TEXT_RULES[f.rule] + f.target; preview = null; scrollToOpen = true; }
+        showTab("edit");
+      });
+      actions.insertBefore(fix, actions.childNodes[1]);
+    }
+    var node = lineageNodeFor(f.target);
+    if (node) {
+      var go = el("button", { class: "copy", type: "button", text: L.toLineage });
+      go.addEventListener("click", function () { lineageFocus = lineageSelected = node.id; lineageMode = "focus"; showTab("lineage"); });
+      actions.insertBefore(go, actions.childNodes[1]);
+    }
+    return el("div", { class: "detail" }, [
+      el("div", { text: f.message }),
+      f.fix_hint ? el("div", { class: "hint", text: "→ " + f.fix_hint }) : null,
+      actions
+    ]);
+  }
   function renderFindings() {
-    var host = document.getElementById("tab-findings");
+    var host = document.getElementById("findings");
     clear(host);
     var rows = state.findings.filter(function (f) { return !filter || f.severity === filter; });
+    var groups = {}, order = [];
+    rows.forEach(function (f) {
+      var key = f.category || f.rule;
+      if (!groups[key]) { groups[key] = { label: key, severity: f.severity, items: [] }; order.push(key); }
+      var g = groups[key];
+      if (SEV_ORDER[f.severity] < SEV_ORDER[g.severity]) g.severity = f.severity;
+      g.items.push(f);
+    });
+    order.sort(function (a, b) {
+      var ga = groups[a], gb = groups[b];
+      return (SEV_ORDER[ga.severity] - SEV_ORDER[gb.severity]) || (gb.items.length - ga.items.length) || (a < b ? -1 : 1);
+    });
+    var count = document.getElementById("find-count");
+    count.className = "muted";
+    count.textContent = state.workbook ? fmt(L.findCount, { n: rows.length, g: order.length })
+      + (filter ? " · " + L.filterOn + L[filter] : "") : "";
     if (!state.workbook) { host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
     if (!rows.length) { host.appendChild(el("div", { class: "empty", text: L.none })); return; }
-    if (isNarrow()) { renderFindingCards(host, rows); return; }
-    var tbody = el("tbody");
-    rows.forEach(function (f) {
-      var msg = el("td", {}, [el("div", { text: f.message })]);
-      if (f.fix_hint) msg.appendChild(el("div", { class: "hint", text: "→ " + f.fix_hint }));
-      msg.appendChild(copyButton(f));
-      var target = el("td", {}, [f.target]);
-      if (f.is_new) { target.appendChild(document.createTextNode(" ")); target.appendChild(el("span", { class: "badge new", text: L.isnew })); }
-      tbody.appendChild(el("tr", {}, [
-        el("td", {}, [el("span", { class: "sev " + f.severity, text: L[f.severity] || f.severity })]),
-        el("td", {}, [el("code", { text: f.rule })]),
-        target, msg
-      ]));
+    order.forEach(function (key) {
+      var g = groups[key];
+      var chips = el("div", { class: "chips" });
+      var detail = null;
+      g.items.forEach(function (f) {
+        var chip = el("button", { class: "chip" + (openFinding === f.id ? " open" : ""), type: "button", title: f.target + " — " + f.message },
+          [f.target, f.is_new ? el("span", { class: "nb", text: L.isnew }) : null]);
+        chip.setAttribute("aria-expanded", openFinding === f.id ? "true" : "false");
+        chip.addEventListener("click", function () { openFinding = openFinding === f.id ? null : f.id; renderFindings(); });
+        chips.appendChild(chip);
+        if (openFinding === f.id) detail = findingDetail(f);
+      });
+      var row = el("div", { class: "grp " + g.severity }, [
+        el("span", { class: "ico", text: SEV_ICON[g.severity] || "", title: L[g.severity] || g.severity }),
+        el("span", { class: "cat", text: g.label }),
+        el("span", { class: "cnt", text: String(g.items.length) }),
+        chips
+      ]);
+      if (detail) row.appendChild(detail);
+      host.appendChild(row);
     });
-    host.appendChild(el("table", {}, [
-      el("thead", {}, [el("tr", {}, [el("th", { text: L.severity }), el("th", { text: L.rule }), el("th", { text: L.target }), el("th", { text: L.message })])]),
-      tbody
+  }
+
+  // --- 監視: 変更履歴 (変更ごとに 1 行) ------------------------------------------
+  var SIGNS = { added: "+", removed: "−", changed: "~" };
+  function eventTime(at) {
+    var parts = (at || "").split("T");
+    return parts.length > 1 ? parts[1] : at;
+  }
+  function findingsTitle(list) {
+    return list.map(function (f) { return (f.category || f.rule) + ": " + f.target; }).join("\n");
+  }
+  function renderHistory() {
+    var host = document.getElementById("history");
+    clear(host);
+    var events = state.events || [];
+    if (!events.length) { host.appendChild(el("div", { class: "empty", text: L.noevents })); return; }
+    var shown = showAllHistory ? events : events.slice(0, HISTORY_LIMIT);
+    shown.forEach(function (ev) {
+      var items = el("div", { class: "items" });
+      if (ev.unsaved) items.appendChild(el("span", { class: "badge unsaved", text: L.unsaved }));
+      if (ev.initial) {
+        var s = ev.summary || {};
+        items.appendChild(el("span", { class: "it" }, [el("strong", { text: L.initial }), " ",
+          ["error", "warning", "info"].filter(function (k) { return s[k]; }).map(function (k) { return L[k] + " " + s[k]; }).join(" / ")]));
+      }
+      ev.changes.forEach(function (c) {
+        items.appendChild(el("span", { class: "it", title: L.kinds[c.kind] || c.kind }, [
+          el("span", { class: "sign " + c.kind, text: SIGNS[c.kind] || "" }),
+          (L.cats[c.category] || c.category) + " ", el("strong", { text: c.target }),
+          c.detail ? el("span", { class: "muted", text: " (" + c.detail + ")" }) : null
+        ]));
+      });
+      if (ev.new.length) items.appendChild(el("span", { class: "it removed", title: findingsTitle(ev.new), text: fmt(L.newN, { n: ev.new.length }) }));
+      if (ev.resolved.length) items.appendChild(el("span", { class: "it added", title: findingsTitle(ev.resolved), text: fmt(L.resolvedN, { n: ev.resolved.length }) }));
+      host.appendChild(el("div", { class: "hist" }, [el("time", { datetime: ev.at, title: ev.at.replace("T", " "), text: eventTime(ev.at) }), items]));
+    });
+    if (events.length > HISTORY_LIMIT) {
+      var more = el("button", { class: "more", type: "button",
+        text: showAllHistory ? fmt(L.showLess, { n: HISTORY_LIMIT }) : fmt(L.showAll, { n: events.length }) });
+      more.addEventListener("click", function () { showAllHistory = !showAllHistory; renderHistory(); });
+      host.appendChild(more);
+    }
+  }
+
+  // --- 件数の帯: 直前の変更と推移 ----------------------------------------------
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs, children) {
+    var node = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    (children || []).forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+  function renderStrip() {
+    ["error", "warning", "info"].forEach(function (s) {
+      var n = state.summary[s] || 0;
+      document.getElementById("n-" + s).textContent = n;
+      document.querySelector('.sevc[data-sev="' + s + '"]').classList.toggle("zero", !n);
+    });
+    var delta = document.getElementById("delta");
+    clear(delta);
+    var events = state.events || [];
+    var last = null;
+    for (var i = 0; i < events.length; i++) { if (!events[i].initial) { last = events[i]; break; } }
+    if (last && (last.new.length || last.resolved.length)) {
+      delta.appendChild(document.createTextNode(L.lastChange));
+      if (last.new.length) delta.appendChild(el("span", { class: "up", title: findingsTitle(last.new), text: fmt(L.newN, { n: last.new.length }) }));
+      if (last.new.length && last.resolved.length) delta.appendChild(document.createTextNode(" / "));
+      if (last.resolved.length) delta.appendChild(el("span", { class: "down", title: findingsTitle(last.resolved), text: fmt(L.resolvedN, { n: last.resolved.length }) }));
+    }
+    var trend = document.getElementById("trend");
+    clear(trend);
+    var points = events.slice().reverse().map(function (ev) { var s = ev.summary || {}; return (s.error || 0) + (s.warning || 0); });
+    if (points.length < 2) return;
+    var w = 120, h = 24, max = Math.max.apply(null, points.concat([1]));
+    var step = w / (points.length - 1);
+    var coords = points.map(function (v, i) { return (i * step).toFixed(1) + "," + (h - 2 - (v / max) * (h - 4)).toFixed(1); });
+    var lastXY = coords[coords.length - 1].split(",");
+    trend.appendChild(el("span", { text: L.trendL }));
+    trend.appendChild(svg("svg", { width: w + 4, height: h, viewBox: "-2 0 " + (w + 4) + " " + h, role: "img", "aria-label": L.trendL + ": " + points.join(", ") }, [
+      svg("polyline", { points: coords.join(" ") }),
+      svg("circle", { cx: lastXY[0], cy: lastXY[1], r: 2.5 })
     ]));
   }
 
-  function renderHistory() {
-    var host = document.getElementById("tab-history");
-    clear(host);
-    if (!state.events.length) { host.appendChild(el("div", { class: "empty", text: L.noevents })); return; }
-    state.events.forEach(function (ev) {
-      var box = el("div", { class: "event" }, [el("strong", { text: ev.at.replace("T", " ") }), " "]);
-      if (ev.unsaved) box.appendChild(el("span", { class: "badge unsaved", text: L.unsaved }));
-      if (ev.initial) box.appendChild(el("span", { class: "muted", text: " " + L.initial }));
-      var list = el("ul");
-      ev.changes.forEach(function (c) {
-        list.appendChild(el("li", {}, [
-          el("span", { class: c.kind, text: (L.kinds[c.kind] || c.kind) }), " ",
-          (L.cats[c.category] || c.category) + " ", el("strong", { text: c.target }),
-          c.detail ? el("span", { class: "muted", text: " — " + c.detail }) : null
-        ]));
-      });
-      if (ev.new.length) list.appendChild(el("li", {}, [el("span", { class: "badge new", text: L.newL.trim() }), " " + ev.new.map(function (f) { return f.rule + ": " + f.target; }).join(", ")]));
-      if (ev.resolved.length) list.appendChild(el("li", { class: "resolved", text: L.resolvedL + ev.resolved.map(function (f) { return f.rule + ": " + f.target; }).join(", ") }));
-      if (list.childNodes.length) box.appendChild(list);
-      host.appendChild(box);
+  // --- 依存関係: 選んだフィールドの上流・下流 / 全体 --------------------------------
+  // lineageFocus = 図の中心 (選んだフィールド)、lineageSelected = 情報を表示しているノード。
+  // クリックは情報の切り替えだけ (図はそのまま)。中心を移すのはダブルクリックか「中心にする」。
+  var lineageData = null, lineageVersion = -1, lineageFocus = null, lineageSelected = null, lineageMode = "focus", lineageQuery = "", lineageStale = false;
+  var lineageGraph = null, lineageInfo = null;
+  var NODE_W = 172, NODE_H = 30, COL_GAP = 64, ROW_GAP = 12, LAYER_GAP = 36, ROW_ITEM_GAP = 12;
+
+  function loadLineage() {
+    if (!state || lineageVersion === state.version) return;
+    fetch("/api/lineage", { cache: "no-store" }).then(function (r) {
+      // 更新前のサーバーには /api/lineage が無い (#70 と同じく、待機中のままにしない)
+      lineageStale = r.status === 404;
+      if (lineageStale && currentTab === "lineage") renderLineage();
+      return r.ok ? r.json() : null;
+    }).then(function (d) {
+      if (!d) return;
+      lineageData = d; lineageVersion = state.version;
+      if (lineageFocus && !nodeById(lineageFocus)) lineageFocus = null;
+      if (lineageSelected && !nodeById(lineageSelected)) lineageSelected = null;
+      if (currentTab === "lineage") renderLineage();
+      if (openFinding) renderFindings();
+    }).catch(function () {});
+  }
+  function nodeById(id) {
+    if (!lineageData) return null;
+    for (var i = 0; i < lineageData.nodes.length; i++) if (lineageData.nodes[i].id === id) return lineageData.nodes[i];
+    return null;
+  }
+  function pickable() {
+    return lineageData.nodes.filter(function (n) { return n.kind === "calc" || n.kind === "parameter"; })
+      .sort(function (a, b) { return a.label.localeCompare(b.label); });
+  }
+  function neighbors() {
+    var up = {}, down = {};
+    lineageData.edges.forEach(function (e) {
+      (down[e[0]] = down[e[0]] || []).push(e[1]);
+      (up[e[1]] = up[e[1]] || []).push(e[0]);
     });
+    return { up: up, down: down };
+  }
+  // 選んだフィールドからの距離を列にする (上流は負、下流は正。ワークシートは右端)
+  function focusLayout(focus) {
+    var nb = neighbors(), col = {};
+    col[focus] = 0;
+    [[nb.up, -1], [nb.down, 1]].forEach(function (pair) {
+      var queue = [focus], seen = {};
+      seen[focus] = true;
+      while (queue.length) {
+        var id = queue.shift();
+        (pair[0][id] || []).forEach(function (next) {
+          if (seen[next]) return;
+          seen[next] = true;
+          if (!(next in col)) col[next] = col[id] + pair[1];
+          queue.push(next);
+        });
+      }
+    });
+    return col;
+  }
+  // 全体: 参照元のないものから数えた最長の距離を列にする
+  function wholeLayout() {
+    var nb = neighbors(), col = {}, visiting = {};
+    function depth(id) {
+      if (id in col) return col[id];
+      if (visiting[id]) return 0;
+      visiting[id] = true;
+      var d = 0;
+      (nb.up[id] || []).forEach(function (p) { d = Math.max(d, depth(p) + 1); });
+      visiting[id] = false;
+      col[id] = d;
+      return d;
+    }
+    lineageData.nodes.forEach(function (n) { depth(n.id); });
+    return col;
+  }
+  function shapeFor(kind, w) {
+    var h = NODE_H;
+    if (kind === "parameter") return svg("polygon", { class: "sh", points: [10, 0, w - 10, 0, w, h / 2, w - 10, h, 10, h, 0, h / 2].join(" ") });
+    if (kind === "field") return svg("rect", { class: "sh", width: w, height: h, rx: h / 2 });
+    // ワークシート: 左上に見出しの付いたタブ
+    if (kind === "worksheet") return svg("path", { class: "sh", d: "M0," + h + " V0 H" + (w * 0.4) + " L" + (w * 0.4 + 6) + ",5 H" + w + " V" + h + " Z" });
+    return svg("rect", { class: "sh", width: w, height: h, rx: 3 });
+  }
+  // 箱に収まるように切る (全角は半角 2 文字分として数える)
+  function clip(text, units) {
+    var used = 0;
+    for (var i = 0; i < text.length; i++) {
+      used += text.charCodeAt(i) > 0xff ? 2 : 1;
+      if (used > units) return text.slice(0, i) + "…";
+    }
+    return text;
+  }
+  // 層 (列) ごとのノード。ワークシートは最後の層
+  function lineageLayers() {
+    var col = lineageMode === "all" ? wholeLayout() : focusLayout(lineageFocus);
+    var ids = Object.keys(col);
+    var maxCol = -Infinity;
+    ids.forEach(function (id) { if (nodeById(id).kind !== "worksheet") maxCol = Math.max(maxCol, col[id]); });
+    if (maxCol === -Infinity) maxCol = 0;
+    ids.forEach(function (id) { if (nodeById(id).kind === "worksheet") col[id] = maxCol + 1; });
+    var layers = {};
+    ids.forEach(function (id) { (layers[col[id]] = layers[col[id]] || []).push(nodeById(id)); });
+    return Object.keys(layers).map(Number).sort(function (a, b) { return a - b; }).map(function (c) {
+      return layers[c].sort(function (a, b) { return a.label.localeCompare(b.label); });
+    });
+  }
+  // 左から右に並べて幅に収まらなければ、上から下に並べてノードを幅で折り返す (Studio のパネルなど)
+  function layoutGraph(layers, avail) {
+    var pos = {}, wide = layers.length * (NODE_W + COL_GAP) - COL_GAP;
+    if (!(avail > 0) || wide <= avail) {
+      var height = 0;
+      layers.forEach(function (layer, ci) {
+        layer.forEach(function (n, ri) {
+          pos[n.id] = { x: ci * (NODE_W + COL_GAP), y: ri * (NODE_H + ROW_GAP) };
+          height = Math.max(height, pos[n.id].y + NODE_H);
+        });
+      });
+      return { vertical: false, pos: pos, nodeW: NODE_W, width: Math.max(wide, 0), height: height };
+    }
+    var w = Math.min(NODE_W, avail), perRow = Math.max(1, Math.floor((avail + ROW_ITEM_GAP) / (w + ROW_ITEM_GAP))), y = 0;
+    layers.forEach(function (layer, li) {
+      if (li) y += LAYER_GAP;
+      for (var start = 0; start < layer.length; start += perRow) {
+        var row = layer.slice(start, start + perRow);
+        var offset = (avail - (row.length * (w + ROW_ITEM_GAP) - ROW_ITEM_GAP)) / 2;
+        row.forEach(function (n, i) { pos[n.id] = { x: offset + i * (w + ROW_ITEM_GAP), y: y }; });
+        y += NODE_H + (start + perRow < layer.length ? ROW_GAP : 0);
+      }
+    });
+    return { vertical: true, pos: pos, nodeW: w, width: avail, height: y };
+  }
+  function drawGraph(host) {
+    var keep = { top: host.scrollTop, left: host.scrollLeft };
+    clear(host);
+    var pad = parseFloat(window.getComputedStyle(host).paddingLeft) || 0;
+    var g = layoutGraph(lineageLayers(), host.clientWidth - pad * 2 - 8);
+    var w = g.nodeW, pos = g.pos;
+    var root = svg("svg", { width: g.width + 8, height: g.height + 8, viewBox: "-4 -4 " + (g.width + 8) + " " + (g.height + 8), role: "img", "aria-label": L.lineage });
+    root.setAttribute("data-dir", g.vertical ? "TB" : "LR");
+    lineageData.edges.forEach(function (e) {
+      var a = pos[e[0]], b = pos[e[1]];
+      if (!a || !b) return;
+      var d;
+      if (g.vertical) {
+        var x1 = a.x + w / 2, y1 = a.y + NODE_H, x2 = b.x + w / 2, y2 = b.y, my = (y1 + y2) / 2;
+        d = "M" + x1 + "," + y1 + " C" + x1 + "," + my + " " + x2 + "," + my + " " + x2 + "," + y2;
+      } else {
+        var sx = a.x + w, sy = a.y + NODE_H / 2, tx = b.x, ty = b.y + NODE_H / 2, mx = (sx + tx) / 2;
+        d = "M" + sx + "," + sy + " C" + mx + "," + sy + " " + mx + "," + ty + " " + tx + "," + ty;
+      }
+      var hot = e[0] === lineageSelected || e[1] === lineageSelected;
+      root.appendChild(svg("path", { class: "edge" + (hot ? " hot" : ""), d: d }));
+    });
+    Object.keys(pos).forEach(function (id) {
+      var n = nodeById(id), p = pos[id];
+      var title = svg("title");
+      title.textContent = n.label + (n.formula ? "\n" + n.formula : "");
+      var label = svg("text", { x: 12, y: NODE_H / 2 + (n.kind === "worksheet" ? 6 : 4) });
+      label.textContent = clip(n.label, Math.floor((w - (n.severity ? 30 : 20)) / 6));
+      var selected = id === lineageSelected;
+      var node = svg("g", { class: "node n-" + n.kind + (id === lineageFocus ? " focus" : ""), transform: "translate(" + p.x + "," + p.y + ")",
+        tabindex: "0", role: "button", "aria-pressed": selected ? "true" : "false" },
+        [title, selected ? svg("rect", { class: "ring", x: -4, y: -4, width: w + 8, height: NODE_H + 8, rx: 6 }) : null,
+         shapeFor(n.kind, w), label, n.severity ? svg("circle", { class: "mk " + n.severity, cx: w - 8, cy: 8, r: 4 }) : null]);
+      node.addEventListener("click", function () { selectLineage(id); });
+      node.addEventListener("dblclick", function () { centerLineage(id); });
+      node.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectLineage(id); } });
+      root.appendChild(node);
+    });
+    host.appendChild(root);
+    host.scrollTop = keep.top; host.scrollLeft = keep.left;
+  }
+  function labelsOf(ids) {
+    var names = ids.map(function (id) { var n = nodeById(id); return n ? n.label : id; });
+    return names.length ? names.join(", ") : L.nothing;
+  }
+  function fillLineageInfo(host) {
+    clear(host);
+    var n = nodeById(lineageSelected), nb = neighbors();
+    if (!n) return;
+    var up = nb.up[n.id] || [], down = nb.down[n.id] || [];
+    var rows = n.kind === "worksheet"
+      ? [el("dt", { text: L.sheetUses }), el("dd", { text: labelsOf(up) })]
+      : [el("dt", { text: L.dependsOn }), el("dd", { text: labelsOf(up) }),
+         el("dt", { text: L.usedBy }), el("dd", { text: labelsOf(down.filter(function (id) { return id.indexOf("w:") !== 0; })) }),
+         el("dt", { text: L.usedIn }), el("dd", { text: labelsOf(down.filter(function (id) { return id.indexOf("w:") === 0; })) })];
+    var acts = null;
+    if (n.kind !== "worksheet" && !(lineageMode === "focus" && n.id === lineageFocus)) {
+      var center = el("button", { class: "copy", type: "button", text: L.center });
+      center.addEventListener("click", function () { centerLineage(n.id); });
+      acts = el("div", { class: "acts" }, [center]);
+    }
+    host.appendChild(el("strong", { text: n.label }));
+    host.appendChild(el("span", { class: "muted", text: " · " + L.nodeKinds[n.kind] + (n.datatype ? " · " + n.datatype : "") }));
+    if (n.formula) host.appendChild(el("pre", { text: n.formula }));
+    host.appendChild(el("dl", {}, rows));
+    if (acts) host.appendChild(acts);
+  }
+  // 情報だけを切り替える (図の並びはそのまま)
+  function selectLineage(id) {
+    lineageSelected = id;
+    if (lineageGraph) drawGraph(lineageGraph);
+    if (lineageInfo) fillLineageInfo(lineageInfo);
+  }
+  // 図の中心を移す
+  function centerLineage(id) {
+    lineageFocus = id; lineageSelected = id; lineageMode = "focus";
+    renderLineage();
+  }
+  function renderLineage() {
+    var host = document.getElementById("tab-lineage");
+    clear(host);
+    lineageGraph = lineageInfo = null;
+    if (lineageStale) { host.appendChild(el("div", { class: "notice err", role: "alert", text: L.lineageStale })); return; }
+    if (!lineageData) { loadLineage(); host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
+    var items = pickable();
+    if (!items.length) { host.appendChild(el("div", { class: "empty", text: L.noLineage })); return; }
+    if (!lineageFocus || !nodeById(lineageFocus)) lineageFocus = items[0].id;
+    if (!lineageSelected || !nodeById(lineageSelected)) lineageSelected = lineageFocus;
+    // 左: 探す・一覧 (狭い表示ではプルダウン)
+    var input = el("input", { class: "filter-input", type: "search", placeholder: L.search, "aria-label": L.search });
+    input.value = lineageQuery;
+    var list = el("ul", { class: "lin-list" });
+    var select = el("select", { class: "lin-select", "aria-label": L.search });
+    function fillList() {
+      clear(list);
+      var q = lineageQuery.toLowerCase();
+      items.filter(function (n) { return !q || n.label.toLowerCase().indexOf(q) >= 0 || (n.formula || "").toLowerCase().indexOf(q) >= 0; })
+        .forEach(function (n) {
+          var b = el("button", { type: "button", class: n.id === lineageFocus ? "on" : "" }, [
+            n.severity ? el("span", { class: "sev-ico " + n.severity, text: SEV_ICON[n.severity], title: L[n.severity] }) : null,
+            el("span", { text: n.label }), el("span", { class: "k", text: L.nodeKinds[n.kind] })
+          ]);
+          b.addEventListener("click", function () { centerLineage(n.id); });
+          list.appendChild(el("li", {}, [b]));
+        });
+    }
+    input.addEventListener("input", function () { lineageQuery = input.value; fillList(); });
+    var focusNode = nodeById(lineageFocus);
+    if (items.indexOf(focusNode) < 0) {
+      // データソースのフィールドを中心にしたとき (一覧には無い)
+      select.appendChild(el("option", { value: focusNode.id, text: focusNode.label + " (" + L.nodeKinds[focusNode.kind] + ")", selected: "" }));
+    }
+    items.forEach(function (n) {
+      var o = el("option", { value: n.id, text: n.label + " (" + L.nodeKinds[n.kind] + ")" });
+      if (n.id === lineageFocus) o.selected = true;
+      select.appendChild(o);
+    });
+    select.addEventListener("change", function () { centerLineage(select.value); });
+    fillList();
+    // 右: 表示の切り替え・図・情報 (広い表示は図の右、狭い表示は画面の下に固定)
+    var seg = el("div", { class: "seg", role: "group" });
+    [["focus", L.focusMode], ["all", L.allMode]].forEach(function (m) {
+      var b = el("button", { type: "button", class: lineageMode === m[0] ? "on" : "", text: m[1] });
+      b.setAttribute("aria-pressed", lineageMode === m[0] ? "true" : "false");
+      b.addEventListener("click", function () {
+        lineageMode = m[0];
+        if (m[0] === "focus") lineageSelected = lineageFocus;
+        renderLineage();
+      });
+      seg.appendChild(b);
+    });
+    lineageGraph = el("div", { class: "graph" });
+    lineageInfo = el("div", { class: "lin-info", "aria-live": "polite" });
+    host.appendChild(el("div", { class: "lin" }, [
+      el("div", { class: "lin-side" }, [input, select, list]),
+      el("div", { class: "lin-main" }, [
+        el("div", { class: "lin-bar" }, [seg, el("span", { class: "legend", text: L.legend }), el("span", { class: "legend", text: L.clickHint })]),
+        el("div", { class: "lin-body" }, [lineageGraph, lineageInfo])
+      ])
+    ]));
+    drawGraph(lineageGraph);
+    fillLineageInfo(lineageInfo);
+  }
+
+  // --- 編集 (プレビュー → 適用 → 元に戻す) ---------------------------------------
+  function post(path, body) {
+    return fetch(path, { method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-Twbdoc-Token": TOKEN },
+      body: JSON.stringify(body || {}) }).then(function (r) {
+      return r.json().then(function (data) {
+        if (!r.ok || data.ok === false) throw new Error(data.error || ("HTTP " + r.status));
+        return data;
+      });
+    });
+  }
+  function loadEdit() {
+    if (currentTab !== "edit") return;
+    if (STALE_TOKEN) { editFail = L.staleServer; renderEdit(); return; }
+    fetch("/api/edit", { cache: "no-store" }).then(function (r) {
+      // 更新前のサーバーには /api/edit が無い
+      if (r.status === 404) throw editError(L.staleServer);
+      if (!r.ok) throw editError(L.editLoadFail + "HTTP " + r.status);
+      return r.json();
+    }).then(function (d) { editData = d; editFail = null; renderEdit(); })
+      .catch(function (e) { editFail = e.twbdoc ? e.message : L.editLoadFail + e.message; renderEdit(); });
+  }
+  function editError(text) { var e = new Error(text); e.twbdoc = true; return e; }
+  function run(promise, onOk) {
+    busy = true; notice = { kind: "", text: L.working }; renderEdit();
+    promise.then(function (d) { busy = false; onOk(d); renderEdit(); loadEdit(); })
+      .catch(function (e) { busy = false; notice = { kind: "err", text: e.message }; renderEdit(); });
+  }
+  function startPreview(request) {
+    run(post("/api/edit/preview", request), function (d) { preview = d; notice = null; });
+  }
+  function button(text, cls, onClick) {
+    var b = el("button", { class: "btn " + (cls || ""), type: "button", text: text });
+    b.disabled = busy; b.addEventListener("click", onClick); return b;
+  }
+  function names(list) { return list && list.length ? list.join(", ") : L.nothing; }
+
+  function renderPreview(host) {
+    var s = preview.summary, box = el("div", { class: "preview", role: "region", "aria-label": L.preview });
+    if (s.kind === "comment") {
+      box.appendChild(el("h2", { text: L.pvComment + ": " + s.target }));
+      box.appendChild(el("div", { class: "note", text: L.before }));
+      box.appendChild(el("pre", { text: s.before }));
+      box.appendChild(el("div", { class: "note", text: L.after }));
+      box.appendChild(el("pre", { text: s.after }));
+    } else if (s.kind === "caption" || s.kind === "dashboard_text") {
+      box.appendChild(el("h2", { text: (s.kind === "caption" ? L.pvCaption : L.pvDesc) + ": " + s.target }));
+      box.appendChild(el("div", { class: "note", text: L.before }));
+      box.appendChild(el("pre", { text: s.before || L.noneC }));
+      box.appendChild(el("div", { class: "note", text: L.after }));
+      box.appendChild(el("pre", { text: s.after }));
+      if (s.kind === "caption" && !s.shown_before && s.shown_after) box.appendChild(el("p", { text: L.showOn }));
+      if (s.inserted) box.appendChild(el("p", { text: L.inserted }));
+      if (s.device_layouts) box.appendChild(el("p", { text: L.deviceSame }));
+    } else {
+      box.appendChild(el("h2", { text: L.pvMerge }));
+      box.appendChild(el("ul", {}, [
+        el("li", {}, [L.keepL, el("strong", { text: s.keep })]),
+        el("li", {}, [L.dropL, el("strong", { text: s.drop })]),
+        el("li", { text: L.sheetsL + names(s.sheets) }),
+        el("li", { text: L.calcsL + names(s.calcs) }),
+        el("li", { text: L.refsL.replace("{n}", s.references) })
+      ]));
+      box.appendChild(el("pre", { text: s.formula }));
+    }
+    box.appendChild(el("p", { text: L.pvWarn }));
+    box.appendChild(el("div", { class: "row" }, [
+      button(L.apply, "primary", function () {
+        var id = preview.id;
+        run(post("/api/edit/apply", { id: id }), function (d) {
+          preview = null; openCalc = null; drafts = {};
+          notice = { kind: "ok", text: L.applied + (d.summary.kind === "merge" ? d.summary.drop + " → " + d.summary.keep : d.summary.target) };
+        });
+      }),
+      button(L.cancel, "", function () { preview = null; notice = null; post("/api/edit/cancel"); renderEdit(); })
+    ]));
+    host.appendChild(box);
+  }
+
+  function renderGroups(host, d) {
+    var sec = el("div", { class: "edit-sec" }, [el("h2", { text: L.dupTitle }), el("p", { text: L.dupLead })]);
+    if (!d.duplicates.length) sec.appendChild(el("div", { class: "muted", text: L.noDup }));
+    d.duplicates.forEach(function (g, gi) {
+      var box = el("div", { class: "group" }, [el("div", { class: "note", text: g.datasource_caption })]);
+      g.members.forEach(function (m) {
+        var radio = el("input", { type: "radio", name: "keep-" + gi, value: m.name });
+        radio.checked = m.name === g.suggested_keep; radio.disabled = !!g.blocked || !d.enabled;
+        box.appendChild(el("label", {}, [radio, el("strong", { text: m.caption + (m.name === g.suggested_keep ? L.suggested : "") }),
+          el("span", { class: "use", text: L.use.replace("{s}", m.sheets.length).replace("{c}", m.referenced_by.length) })]));
+      });
+      box.appendChild(el("pre", { text: g.members[0].formula }));
+      if (g.blocked) box.appendChild(el("div", { class: "blocked", text: g.blocked }));
+      else box.appendChild(el("div", { class: "row" }, [button(L.preview, "", function () {
+        // 3 つ以上あるときは 1 つずつ統合する (適用のあと、残りがまた候補に出る)
+        var keep = box.querySelector("input:checked").value;
+        var drop = g.members.filter(function (m) { return m.name !== keep; })[0];
+        startPreview({ kind: "merge", datasource: g.datasource, keep: keep, drop: drop.name });
+      })]));
+      if (!d.enabled) box.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      sec.appendChild(box);
+    });
+    host.appendChild(sec);
+  }
+
+  function renderCalcs(host, d) {
+    var sec = el("div", { class: "edit-sec" }, [el("h2", { text: L.cmtTitle }), el("p", { text: L.cmtLead })]);
+    var input = el("input", { class: "filter-input", type: "search", placeholder: L.filterPh, "aria-label": L.filterPh });
+    input.value = calcFilter;
+    input.addEventListener("input", function () { calcFilter = input.value; renderEdit(); var i = document.querySelector(".filter-input"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } });
+    sec.appendChild(input);
+    var q = calcFilter.toLowerCase();
+    var calcs = d.calcs.filter(function (c) { return !q || (c.caption + "\n" + c.formula).toLowerCase().indexOf(q) >= 0; });
+    if (!calcs.length) sec.appendChild(el("div", { class: "muted", text: L.noCalc }));
+    calcs.forEach(function (c) {
+      var key = c.datasource + "|" + c.name;
+      var box = el("div", { class: "calc" }, [el("div", { class: "name", text: c.caption }),
+        el("div", { class: "note", text: L.current + ": " + (c.header_comment || L.noneC) })]);
+      if (openCalc === key) {
+        var area = el("textarea", { "aria-label": L.write + ": " + c.caption });
+        // 入力中の文面は、画面の更新 (Tableau での編集など) で消さない
+        area.value = key in drafts ? drafts[key] : (c.header_comment || (c.note ? c.note.description : ""));
+        area.addEventListener("input", function () { drafts[key] = area.value; });
+        if (c.note) box.appendChild(el("div", { class: "note", text: L.noteL.replace("{src}", L.src[c.note.source] || c.note.source) + (c.note.stale ? L.noteStale : "") }));
+        box.appendChild(area);
+        box.appendChild(el("pre", { text: c.formula }));
+        box.appendChild(el("div", { class: "row" }, [
+          button(L.preview, "primary", function () { startPreview({ kind: "comment", datasource: c.datasource, name: c.name, comment: area.value }); }),
+          button(L.cancel, "", function () { openCalc = null; delete drafts[key]; renderEdit(); })
+        ]));
+      } else {
+        var w = button(L.write, "", function () { openCalc = key; preview = null; renderEdit(); });
+        w.disabled = busy || !d.enabled;
+        box.appendChild(el("div", { class: "row" }, [w]));
+      }
+      sec.appendChild(box);
+    });
+    host.appendChild(sec);
+  }
+
+  // 説明とキャプション: notes.json の文章を初期値にして、プレビュー → 適用
+  function renderTexts(host, d) {
+    var sec = el("div", { class: "edit-sec" }, [el("h2", { text: L.txtTitle }), el("p", { text: L.txtLead })]);
+    var items = (d.dashboards || []).map(function (x) {
+      return { key: "text:dash:" + x.name, label: L.dashL, name: x.name, current: x.description, note: x.note, extra: "",
+        request: function (text) { return { kind: "dashboard_text", dashboard: x.name, text: text }; } };
+    });
+    // ダッシュボードに置いたシートを先に並べる
+    var sheets = (d.sheets || []).slice().sort(function (a, b) { return (b.dashboards.length ? 1 : 0) - (a.dashboards.length ? 1 : 0); });
+    sheets.forEach(function (x) {
+      items.push({ key: "text:sheet:" + x.name, label: L.sheetL, name: x.name, current: x.caption, note: x.note,
+        extra: (x.dashboards.length ? L.onDash.replace("{d}", x.dashboards.join(", ")) : "") + (x.caption && !x.shown ? L.capHidden : ""),
+        request: function (text) { return { kind: "caption", sheet: x.name, text: text }; } });
+    });
+    if (!items.length) sec.appendChild(el("div", { class: "muted", text: L.noTexts }));
+    items.forEach(function (it) {
+      var box = el("div", { class: "calc" }, [el("div", { class: "name", text: it.label + ": " + it.name })]);
+      if (it.extra) box.appendChild(el("div", { class: "note", text: it.extra }));
+      box.appendChild(el("div", { class: "note lines", text: L.curText + ": " + (it.current || L.noneC) }));
+      if (it.note) {
+        box.appendChild(el("div", { class: "note", text: L.noteText.replace("{src}", L.src[it.note.source] || it.note.source) }));
+        if (it.note.text !== it.current) box.appendChild(el("div", { class: "blocked", text: L.differs }));
+      }
+      if (openCalc === it.key) {
+        var area = el("textarea", { "aria-label": L.writeText + ": " + it.name });
+        // 入力中の文面は、画面の更新で消さない。なければ notes.json、次に今の文章
+        area.value = it.key in drafts ? drafts[it.key] : (it.note ? it.note.text : it.current || "");
+        area.addEventListener("input", function () { drafts[it.key] = area.value; });
+        box.appendChild(area);
+        box.appendChild(el("div", { class: "row" }, [
+          button(L.preview, "primary", function () { startPreview(it.request(area.value)); }),
+          button(L.cancel, "", function () { openCalc = null; delete drafts[it.key]; renderEdit(); })
+        ]));
+      } else {
+        var w = button(L.writeText, "", function () { openCalc = it.key; preview = null; renderEdit(); });
+        w.disabled = busy || !d.enabled;
+        box.appendChild(el("div", { class: "row" }, [w]));
+      }
+      sec.appendChild(box);
+    });
+    host.appendChild(sec);
+  }
+
+  function renderEdit() {
+    var host = document.getElementById("tab-edit");
+    if (currentTab !== "edit") return;
+    // 入力中の欄のフォーカスとカーソル位置を、描き直したあとも保つ
+    var active = document.activeElement, caret = null;
+    if (active && active.tagName === "TEXTAREA" && host.contains(active)) caret = active.selectionStart;
+    clear(host);
+    try { drawEdit(host); } finally {
+      var area = caret === null ? null : host.querySelector("textarea");
+      if (area) { area.focus(); area.setSelectionRange(caret, caret); }
+    }
+  }
+
+  function drawEdit(host) {
+    var d = editData;
+    if (editFail) host.appendChild(el("div", { class: "notice err", role: "alert", text: editFail }));
+    if (!d) { if (!editFail) host.appendChild(el("div", { class: "empty", text: L.waiting })); return; }
+    if (!d.enabled) host.appendChild(el("div", { class: "notice err", text: L.editOff + d.reason }));
+    if (notice) host.appendChild(el("div", { class: "notice " + notice.kind, role: "status", text: notice.text }));
+    if (d.undo && !preview) {
+      var u = d.undo;
+      host.appendChild(el("div", { class: "notice row" }, [
+        el("span", { text: L.undoL + (u.kind === "merge" ? u.drop + " → " + u.keep : u.target) }),
+        button(L.undo, "", function () {
+          run(post("/api/edit/undo"), function (r) { notice = { kind: r.restored ? "ok" : "err", text: r.restored ? L.undone : L.undoneDiff }; });
+        })
+      ]));
+    }
+    if (preview) renderPreview(host);
+    renderGroups(host, d);
+    renderCalcs(host, d);
+    renderTexts(host, d);
+    // 指摘の「編集で直す」から開いた項目を見える位置に
+    var opened = scrollToOpen && host.querySelector(".calc textarea");
+    if (opened) { scrollToOpen = false; opened.scrollIntoView({ block: "center" }); }
   }
 
   function renderHeader() {
@@ -284,10 +1054,13 @@ html.narrow #spec { display: none; }
     var hint = document.getElementById("hint");
     hint.hidden = st.source !== "file"; hint.textContent = L.fileHint;
     document.getElementById("updated").textContent = state.updated_at ? L.updated + state.updated_at.replace("T", " ") : "";
-    ["error", "warning", "info"].forEach(function (s) { document.getElementById("n-" + s).textContent = state.summary[s] || 0; });
+    renderStrip();
     var banner = document.getElementById("banner");
     var msg = state.error || st.error;
     banner.style.display = msg ? "block" : "none"; banner.textContent = msg || "";
+    // Studio の .twbx で保存先が分からないときなど、サーバーからの案内
+    var notice = document.getElementById("notice");
+    notice.hidden = !state.notice; notice.textContent = state.notice || "";
   }
 
   function refreshSpec() {
@@ -296,20 +1069,28 @@ html.narrow #spec { display: none; }
     document.getElementById("spec").src = "/spec.html?v=" + state.version;
   }
 
-  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); setHeaderHeight(); }
+  function render() { renderHeader(); renderFindings(); renderHistory(); refreshSpec(); loadEdit(); loadLineage(); setHeaderHeight(); }
 
   // 幅 600px 未満 (Studio のパネルなど) は狭い表示に切り替える
   var narrowQuery = window.matchMedia ? window.matchMedia("(max-width: 599px)") : null;
   function setHeaderHeight() {
     var header = document.querySelector("header");
     document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+    // 監視タブは、検出と変更履歴を画面の高さに収める (それぞれの中でスクロール)
+    var mon = document.querySelector(".mon");
+    var top = mon.getBoundingClientRect().top;
+    if (mon.offsetParent !== null || top > 0) {
+      var h = Math.max(360, window.innerHeight - (top > 0 ? top : 200) - 16);
+      document.documentElement.style.setProperty("--mon-h", h + "px");
+    }
   }
   function applyNarrow() {
     var narrow = !!(narrowQuery && narrowQuery.matches);
     if (narrow === isNarrow()) return;
     document.documentElement.classList.toggle("narrow", narrow);
     setHeaderHeight();
-    if (state) renderFindings();
+    if (state) { renderFindings(); renderHistory(); }
+    if (currentTab === "lineage" && lineageData) renderLineage();
   }
 
   function load() {
@@ -319,21 +1100,29 @@ html.narrow #spec { display: none; }
     }).catch(function () {});
   }
 
-  document.querySelectorAll(".card").forEach(function (card) {
-    card.addEventListener("click", function () {
-      var sev = card.getAttribute("data-sev");
+  document.querySelectorAll(".sevc").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var sev = button.getAttribute("data-sev");
       filter = filter === sev ? null : sev;
-      document.querySelectorAll(".card").forEach(function (c) { c.classList.toggle("active", c.getAttribute("data-sev") === filter); });
+      document.querySelectorAll(".sevc").forEach(function (c) {
+        var on = c.getAttribute("data-sev") === filter;
+        c.classList.toggle("active", on); c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      if (currentTab !== "monitor") showTab("monitor");
       if (state) renderFindings();
     });
   });
+  function showTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-tab") === tab); });
+    ["monitor", "lineage", "spec", "edit"].forEach(function (t) { document.getElementById("tab-" + t).hidden = t !== currentTab; });
+    if (state) refreshSpec();
+    if (tab === "monitor") setHeaderHeight();
+    if (tab === "lineage") { renderLineage(); loadLineage(); }
+    if (tab === "edit") { renderEdit(); loadEdit(); }
+  }
   document.querySelectorAll(".tabs button").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      currentTab = btn.getAttribute("data-tab");
-      document.querySelectorAll(".tabs button").forEach(function (b) { b.classList.toggle("active", b === btn); });
-      ["findings", "history", "spec"].forEach(function (t) { document.getElementById("tab-" + t).hidden = t !== currentTab; });
-      if (state) refreshSpec();
-    });
+    btn.addEventListener("click", function () { showTab(btn.getAttribute("data-tab")); });
   });
 
   document.getElementById("spec-copy").addEventListener("click", function () {
@@ -344,6 +1133,12 @@ html.narrow #spec { display: none; }
     else if (narrowQuery.addListener) narrowQuery.addListener(applyNarrow);
   }
   window.addEventListener("resize", setHeaderHeight);
+  // 幅が変わったら依存関係の図を描き直す (左から右 / 上から下の切り替え)
+  var lineageResizeTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(lineageResizeTimer);
+    lineageResizeTimer = setTimeout(function () { if (currentTab === "lineage" && lineageGraph) drawGraph(lineageGraph); }, 150);
+  });
   applyNarrow();
   applyLang("ja");
   load();
