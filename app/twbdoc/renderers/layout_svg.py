@@ -24,18 +24,19 @@ _CHAR_WIDTH = 13
 
 _CONTAINER_TYPES = frozenset({"layout-flow", "layout-basic"})
 
+# 画像として埋め込むため CSS のトークン (var()) は届かない。テーマに関係なくライトの配色で描く
 # SVG の style 属性の中で使うため、書体名の引用符を ' にそろえる
 _SVG_FONT = FONT_SANS.replace('"', "'")
-_FRAME_FILL = color("color-neutral-white")
-_FRAME_STROKE = color("color-neutral-solid-gray-800")
+_FRAME_FILL = color("mdst-color-bg")
+_FRAME_STROKE = color("mdst-color-fg")
 
 _STYLE = (
     "  <style>\n"
     f"    text {{ font-family: {_SVG_FONT}; "
-    f"font-size: {_FONT_SIZE}px; fill: {color('color-neutral-solid-gray-900')}; }}\n"
-    f"    .container {{ fill: none; stroke: {color('color-neutral-solid-gray-600')}; "
+    f"font-size: {_FONT_SIZE}px; fill: {color('mdst-color-fg')}; }}\n"
+    f"    .container {{ fill: none; stroke: {color('mdst-color-muted')}; "
     "stroke-width: 1.5; }\n"
-    f"    .leaf {{ fill: {color('color-key-50')}; stroke: {color('color-key-900')}; "
+    f"    .leaf {{ fill: {color('mdst-color-subtle')}; stroke: {color('mdst-color-fg')}; "
     "stroke-width: 1; }\n"
     "  </style>\n"
 )

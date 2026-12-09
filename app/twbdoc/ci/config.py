@@ -12,11 +12,13 @@ Python 3.10 でも動くよう、TOML ではなく JSON を使う。
         "unused-calc:3f2a9c1b0d",
         {"rule": "unused-calc", "target": "検証用フラグ"}
       ],
-      "fail_on": "warning"
+      "fail_on": "warning",
+      "theme": {"default": "dark"}
     }
 
 rules はルール ID → 重要度 (error / warning / info) または off。
 ignore は Finding の安定 ID、または rule と target の組で指定する。
+theme は画面のテーマ (既定のテーマとトークンの上書き。theme.py を参照)。
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from typing import TYPE_CHECKING, Iterable
 
 from ..errors import InvalidFileError
 from ..i18n import JA, Translator
+from ..theme import DEFAULT_SETTINGS, ThemeSettings, parse_theme_settings
 from .a11y_rules import AccessibilityConfig
 from .rules import SEVERITY_ORDER, Finding
 from .naming_rules import KIND_LABELS, PRESETS, NamingConfig, NamingRule
@@ -53,6 +56,8 @@ class CheckConfig:
     naming: NamingConfig = field(default_factory=NamingConfig)
     magic_numbers: MagicNumberConfig = field(default_factory=MagicNumberConfig)
     accessibility: AccessibilityConfig = field(default_factory=AccessibilityConfig)
+    # 画面のテーマ (Live CI の画面と設計書 HTML)
+    theme: ThemeSettings = DEFAULT_SETTINGS
     # 意味の台帳 (twbdoc-catalog.json)。設定ファイルではなく、コマンドが見つけて付ける
     catalog: "Catalog | None" = None
 
@@ -141,6 +146,7 @@ def load_config(path: Path | None, t: Translator = JA) -> CheckConfig:
         naming=_load_naming(data.get("naming"), t),
         magic_numbers=_load_magic_numbers(data.get("magic_numbers"), t),
         accessibility=_load_accessibility(data.get("accessibility"), t),
+        theme=parse_theme_settings(data.get("theme"), t, str(path)),
     )
 
 

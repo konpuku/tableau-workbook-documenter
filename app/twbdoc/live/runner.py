@@ -278,6 +278,7 @@ class LiveRunner:
             title=f"{snap.title} " + t("設計書", "Documentation"),
             load_image=lambda _src: None,
             t=t,
+            theme=self.config.theme,
         )
         at = snap.fetched_at.isoformat(timespec="seconds")
         event = {

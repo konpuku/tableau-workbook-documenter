@@ -16,7 +16,7 @@ structure, the data flows and the design rules. For usage, see the [README](../R
 | AI writes proposals | Anything AI writes carries `source: "ai"` and never overwrites what people wrote | Human judgement is protected and AI output stays identifiable |
 | Files are the source of truth | Settings, descriptions and the catalog are JSON files you can keep in Git | Diffs, reviews and history come for free |
 | Official Tableau terms | Japanese and English wording follows the Tableau help | Users read the same words as on screen |
-| Digital Agency Design System | Colours, typefaces and focus styles come only from the design tokens in `theme.py`; light theme only, no web fonts | Consistent readability and accessibility (contrast of 4.5:1 or more), and the same look offline |
+| modest-ui and themes | Components come from the bundled modest-ui CSS; colours and typefaces only from the tokens in `theme.py`. Themes (light, dark, Digital Agency; default follows the OS) switch with `<html data-theme>` and can be overridden in the `theme` section of `.twbdoc.json`. No web fonts | Fits the reader's preference and environment while keeping readability (contrast of 4.5:1 or more) in every theme, and the same look offline |
 
 ## 2. Overview
 
@@ -97,7 +97,7 @@ app/
 │   ├── live/               # Studio discovery and fetching, file watching, watch loop, HTTP + SSE server, editing (editor.py),
 │   │                       #   the saved location of the Studio workbook (location.py: .twbx temporary copies, --location)
 │   ├── sampler.py          # sample values (hyper / csv / xlsx)
-│   ├── theme.py            # look and feel (Digital Agency Design System tokens)
+│   ├── theme.py            # look and feel (themes and tokens; components in assets/modest-ui.css)
 │   ├── colors.py           # colour maths (contrast ratio, colour vision simulation, ΔE00)
 │   └── i18n.py             # Japanese and English wording
 ├── skills/                 # Tableau Agent skills (Agent edition only)
@@ -286,7 +286,7 @@ flowchart LR
 | A documentation chapter | Parsing in `parsers/`, types in `model.py`, output in `renderers/`, wording in `i18n` |
 | A command for the skills | Add a subcommand in `commands.py` and route it in `skills/twbdoc-ci/scripts/twbdoc_ci.py` |
 | A catalog field | Change `CatalogEntry`, `parse_catalog` and `entry_to_dict` together and consider `SCHEMA_VERSION` |
-| Colours or typefaces | Never hard-code colours: use the tokens in `theme.py` (`var(--color-…)` in HTML, `color()` in SVG). Add missing tokens to `COLORS` from the DADS values. The Studio pane (`ext/index.html`) writes the values directly, so keep them equal to `theme.py` (a test checks this) |
+| Colours or typefaces | Never hard-code colours: use the tokens in `theme.py` (`var(--mdst-…)` / `var(--twb-…)` in HTML, `color()` with the light values in SVG). A new token needs a value in every theme of `TOKENS`, and text colours also go in `TEXT_COLORS` (a test checks contrast). The Studio pane (`ext/index.html`) writes the values directly, so keep them equal to `theme.py` (a test checks this) |
 
 Add tests in `tests/` whenever behaviour changes. CI runs on ubuntu / windows × Python 3.10 / 3.12.
 

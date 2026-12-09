@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ..edits import EditError
-from ..theme import theme_css
+from ..theme import DEFAULT_SETTINGS, THEME_SCRIPT, ThemeSettings, page_css
 from .editor import LiveEditor
 from .runner import LiveRunner
 from .studio import StudioError
@@ -34,14 +34,18 @@ ASSET_PATH = Path(__file__).resolve().parents[1] / "assets" / "live.html"
 SSE_HEARTBEAT_SECONDS = 15.0
 _ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 _THEME_MARK = b"/*twbdoc-theme*/"
+_THEME_SCRIPT_MARK = b"/*twbdoc-theme-script*/"
+_THEME_DEFAULT_MARK = b"__TWBDOC_THEME__"
 _TOKEN_MARK = b"__TWBDOC_TOKEN__"
 TOKEN_HEADER = "X-Twbdoc-Token"
 MAX_POST_BYTES = 64 * 1024
 
 
-def dashboard_html(token: str = "") -> bytes:
-    """ダッシュボードの HTML に、デザイントークンの CSS と書き込み用のトークンを差し込んで返す。"""
-    html = ASSET_PATH.read_bytes().replace(_THEME_MARK, theme_css().encode("utf-8"), 1)
+def dashboard_html(token: str = "", theme: ThemeSettings = DEFAULT_SETTINGS) -> bytes:
+    """ダッシュボードの HTML に、modest-ui とテーマの CSS・テーマの切り替え・書き込み用のトークンを差し込んで返す。"""
+    html = ASSET_PATH.read_bytes().replace(_THEME_MARK, page_css(theme).encode("utf-8"), 1)
+    html = html.replace(_THEME_SCRIPT_MARK, THEME_SCRIPT.encode("utf-8"), 1)
+    html = html.replace(_THEME_DEFAULT_MARK, theme.default.encode("ascii"))
     return html.replace(_TOKEN_MARK, token.encode("ascii"), 1)
 
 
@@ -63,7 +67,7 @@ def make_handler(
                 return
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
-                self._send(200, "text/html; charset=utf-8", dashboard_html(token))
+                self._send(200, "text/html; charset=utf-8", dashboard_html(token, runner.config.theme))
             elif path == "/api/state":
                 self._send_json(runner.snapshot_state())
             elif path == "/api/findings":
