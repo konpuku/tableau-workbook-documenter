@@ -99,7 +99,8 @@ jobs:
             "$root/generate_doc.bat",
             "$root/live_ci.bat",
             "$root/app/live_ci.ps1",
-            "$root/app/twbdoc/assets/live.html"
+            "$root/app/twbdoc/assets/live.html",
+            "$root/app/twbdoc/assets/modest-ui.css"
           )
           # Agent 版だけに入るもの (build_distribution.ps1 の $AgentOnlyPaths と対応)
           $agentOnly = @(

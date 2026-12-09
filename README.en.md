@@ -79,10 +79,43 @@ contents links and formula tooltips all work without VS Code (mermaid.js is
 bundled, everything works offline). Images are embedded in the HTML, so the
 single HTML file can be shared on its own.
 
-The documentation, layout diagrams and the Live CI page use the colours, typefaces and
-focus styles (design tokens) of the [Digital Agency Design System](https://design.digital.go.jp/)
-of Japan, in a light theme only. Text uses Noto Sans JP when installed and falls back to
-BIZ UDPGothic, Yu Gothic UI or Meiryo. No web fonts are loaded, so pages look the same offline.
+The documentation and the Live CI page use the [modest-ui](https://www.npmjs.com/package/mdst-ui)
+design system (black and white, square corners, 1px lines); its CSS is bundled with the tool.
+Pick a theme with "Theme" at the top right. The browser remembers the choice, shared by the
+Live CI page and the documentation.
+
+| Theme | Look |
+|---|---|
+| Match OS (default) | Light or dark, following the Windows setting |
+| Light | Black on white |
+| Dark | White on dark grey |
+| Digital Agency | Colours and rounded corners of the [Digital Agency Design System](https://design.digital.go.jp/) of Japan (the look up to v0.11) |
+
+Text uses BIZ UDPGothic (installed with Windows) and falls back to the OS Japanese typeface.
+No web fonts are loaded, so pages look the same offline. Layout diagrams are images and always
+use the light colours. The theme picker is hidden when printing.
+
+Set the default theme and colours in the `theme` section of `.twbdoc.json` (for team colours):
+
+```json
+{
+  "theme": {
+    "default": "light",
+    "tokens": { "mdst-radius": "4px" },
+    "light": { "twb-color-accent": "#0017c1" },
+    "dark": { "twb-color-accent": "#9db7f9" }
+  }
+}
+```
+
+- `default`: the theme shown first (`auto` / `light` / `dark` / `dads`). A theme the reader picked wins.
+- `tokens`: overrides for every theme. `light` / `dark` / `dads`: overrides for that theme only.
+- Tokens: `mdst-color-fg` (text), `mdst-color-bg` (background), `mdst-color-border`,
+  `mdst-color-muted` (secondary text), `mdst-color-subtle` (soft fill), `mdst-color-focus`,
+  `mdst-color-danger` / `-warning` / `-success` / `-info` (severity), `twb-color-accent` (selection,
+  primary button), `twb-color-new`, `twb-color-link` / `twb-color-link-visited`, `mdst-radius`,
+  `mdst-font-sans` / `mdst-font-mono`. Values may only be colours, lengths and typeface names.
+- Keep a contrast of 4.5:1 or more between text colours and the background.
 
 ### 2. Double-click (batch)
 
@@ -556,6 +589,8 @@ documentation matches what users see in Tableau Desktop.
 
 MIT License. See [LICENSE](LICENSE).
 
-The colour and typeface values come from the design tokens of the Digital Agency Design System
-code snippets ([design-system-example-components-html](https://github.com/digital-go-jp/design-system-example-components-html), MIT License,
+The component CSS bundles modest-ui v2.1.1 (MIT License, Copyright (c) 2026 Marcus Michaels;
+`app/twbdoc/assets/modest-ui.css`, with the full licence at the top of the file).
+The colour and typeface values of the "Digital Agency" theme come from the design tokens of the
+Digital Agency Design System code snippets ([design-system-example-components-html](https://github.com/digital-go-jp/design-system-example-components-html), MIT License,
 Copyright (c) 2025 Digital Agency of Japan), kept in `app/twbdoc/theme.py`.

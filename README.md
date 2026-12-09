@@ -79,10 +79,42 @@ HTML 版はダブルクリックでブラウザ表示でき、VS Code などが�
 画像・目次ジャンプ・計算式ツールチップが動きます (mermaid.js 同梱、オフライン完結)。
 画像も HTML 内に埋め込み済みのため、HTML ファイル単体で共有できます。
 
-設計書・レイアウト図・Live CI の画面は、[デジタル庁デザインシステム](https://design.digital.go.jp/)
-の色・書体・フォーカス表示 (デザイントークン) で表示します (ライトテーマのみ)。
-書体は Noto Sans JP を優先し、入っていない PC では BIZ UDPゴシック・Yu Gothic UI・メイリオで
-表示します。Web フォントは読み込まないため、インターネット接続がなくても同じように表示できます。
+設計書と Live CI の画面は、デザインシステム [modest-ui](https://www.npmjs.com/package/mdst-ui)
+(白黒・四角い角・1px の線) で表示します。CSS はツールに同梱しています。画面右上の「テーマ」で
+次の 4 つから選べ、選んだものはブラウザが覚えます (Live CI と設計書の画面で共通)。
+
+| テーマ | 見た目 |
+|---|---|
+| OS に合わせる (既定) | Windows の設定に合わせて、ライトかダーク |
+| ライト | 白地に黒 |
+| ダーク | 濃い灰色の地に白 |
+| デジタル庁 | [デジタル庁デザインシステム](https://design.digital.go.jp/) の配色と角丸 (v0.11 までの見た目) |
+
+書体は BIZ UDPゴシック (Windows に標準で入っています) を優先し、無ければ OS の日本語書体で表示します。
+Web フォントは読み込まないため、インターネット接続がなくても同じように表示できます。
+レイアウト図は画像のため、テーマに関係なくライトの配色です。印刷するとテーマの選択欄は出ません。
+
+既定のテーマと色は `.twbdoc.json` の `theme` で変えられます (チームの色に合わせるときなど)。
+
+```json
+{
+  "theme": {
+    "default": "light",
+    "tokens": { "mdst-radius": "4px" },
+    "light": { "twb-color-accent": "#0017c1" },
+    "dark": { "twb-color-accent": "#9db7f9" }
+  }
+}
+```
+
+- `default`: 最初に表示するテーマ (`auto` / `light` / `dark` / `dads`)。利用者が画面で選んだものが優先です。
+- `tokens`: すべてのテーマに効く上書き。`light` / `dark` / `dads`: そのテーマだけの上書き。
+- 使えるトークン: `mdst-color-fg` (文字)、`mdst-color-bg` (背景)、`mdst-color-border` (枠線)、
+  `mdst-color-muted` (補足の文字)、`mdst-color-subtle` (淡い面)、`mdst-color-focus`、
+  `mdst-color-danger` / `-warning` / `-success` / `-info` (重要度)、`twb-color-accent` (選択中・主ボタン)、
+  `twb-color-new` (新規)、`twb-color-link` / `twb-color-link-visited`、`mdst-radius` (角丸)、
+  `mdst-font-sans` / `mdst-font-mono` (書体)。値は色・長さ・書体名だけです。
+- 文字の色を変えるときは、背景とのコントラスト比 4.5:1 以上を保ってください。
 
 プレビュー画像はワークブック保存時に Tableau が埋め込むサムネイル (約 192px) です。
 サムネイルを持たないワークブック (保存時の設定による) では PNG なしで生成されます。
@@ -678,12 +710,15 @@ python -m pytest tests/ --cov=twbdoc
 
 MIT License。[LICENSE](LICENSE) を参照してください。
 
-画面の色・書体の値は、デジタル庁デザインシステムのコードスニペット
+画面の部品の CSS は modest-ui v2.1.1 (MIT License, Copyright (c) 2026 Marcus Michaels) を同梱しています
+(`app/twbdoc/assets/modest-ui.css`。ライセンスの全文はファイルの先頭)。
+テーマ「デジタル庁」の色・書体の値は、デジタル庁デザインシステムのコードスニペット
 ([design-system-example-components-html](https://github.com/digital-go-jp/design-system-example-components-html), MIT License, Copyright (c) 2025 デジタル庁) の
 デザイントークンを使っています (`app/twbdoc/theme.py`)。
 
 ## 参考
 
+- [modest-ui (mdst-ui)](https://www.npmjs.com/package/mdst-ui)
 - [デジタル庁デザインシステム](https://design.digital.go.jp/)
 - [Tableau Document Schemas (公式 XSD)](https://github.com/tableau/tableau-document-schemas)
 - [Tableau ヘルプ (日本語)](https://help.tableau.com/current/pro/desktop/ja-jp/default.htm)

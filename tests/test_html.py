@@ -66,7 +66,7 @@ class TestRenderHtml:
     def test_タイトルとmermaid同梱(self) -> None:
         html = render_html("# x\n", "設計書タイトル")
         assert "<title>設計書タイトル</title>" in html
-        assert "securityLevel: 'loose'" in html
+        assert 'securityLevel: "loose"' in html
         assert len(html) > 1_000_000  # mermaid.min.js がインラインされている
 
 
@@ -78,7 +78,7 @@ class TestBrief:
     def test_コピーボタンと接続先のチェックボックスになる(self) -> None:
         html = render_html(self.MARKDOWN, "t")
         assert '<div class="brief">' in html
-        assert '<button type="button" class="brief-copy"' in html
+        assert '<button type="button" class="brief-copy mdst-button--solid"' in html
         assert '>コピー</button>' in html
         assert '<input type="checkbox" class="brief-conn" checked>接続先を含める' in html
         assert 'role="status"' in html

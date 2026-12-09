@@ -37,7 +37,9 @@ from .renderers import render
 from .renderers.html import render_html
 from .renderers.layout_svg import render_layout_svg
 from .renderers.markdown import build_caption_map
+from .ci.config import find_config
 from .sampler import collect_samples
+from .theme import load_theme_settings
 from .thumbnails import extract_thumbnails, safe_filename
 
 EXIT_OK = 0
@@ -110,6 +112,8 @@ def _process_file(
     t = t or get_translator()
     try:
         generated_at = datetime.now()
+        # 画面のテーマ (.twbdoc.json の theme)。設定ファイルが無ければ既定 (OS に合わせる)
+        theme = load_theme_settings(find_config(input_path), t)
         root = load_workbook_xml(input_path, t)
         workbook = parse_workbook(root, source_file=input_path.name)
         samples = None if no_sample else collect_samples(input_path, t)
@@ -132,6 +136,7 @@ def _process_file(
             title=f"{input_path.stem} " + t("設計書", "Documentation"),
             load_image=_image_loader(doc_dir),
             t=t,
+            theme=theme,
         )
         _write_output(
             doc_dir / f"{input_path.stem}{OUTPUT_SUFFIX}.html",

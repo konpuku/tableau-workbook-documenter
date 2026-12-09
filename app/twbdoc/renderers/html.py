@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..i18n import JA, Translator
-from ..theme import FONT_SANS, color, theme_css
+from ..theme import DEFAULT_SETTINGS, THEME_SCRIPT, ThemeSettings, page_css, theme_options_html
 from .anchors import gfm_slug
 from .brief import BRIEF_FENCE, is_connection_line
 
@@ -43,74 +43,65 @@ MERMAID_MISSING_NOTE = (
     "* The Mermaid library was not found, so diagrams are shown as code.",
 )
 
+# 部品の見た目は modest-ui (<body class="mdst-ui">)。ここは設計書だけの調整で、色はトークンだけを使う
 _CSS = """
-body { font-family: var(--font-family-sans); color: var(--color-neutral-solid-gray-800);
-       font-size: 1rem; line-height: 1.7; margin: 0; background: var(--color-neutral-white); }
-main { max-width: 1100px; margin: 0 auto; padding: 24px 32px 64px; }
-h1, h2, h3, h4 { color: var(--color-neutral-solid-gray-900); line-height: 1.5; }
-h1 { font-size: 2rem; border-bottom: 2px solid var(--color-neutral-solid-gray-900);
-     padding-bottom: 8px; }
-h2 { font-size: 1.5rem; border-bottom: 1px solid var(--color-neutral-solid-gray-420);
-     padding-bottom: 6px; margin-top: 48px; }
-h3 { font-size: 1.25rem; margin-top: 32px; }
-h4 { font-size: 1.125rem; }
-table { border-collapse: collapse; margin: 12px 0; display: block;
-        max-width: 100%; overflow-x: auto; font-size: 0.9375rem; line-height: 1.6; }
-th, td { border: 1px solid var(--color-neutral-solid-gray-420); padding: 6px 12px;
-         text-align: left; vertical-align: top; }
-th { background: var(--color-neutral-solid-gray-50); font-weight: 700;
-     color: var(--color-neutral-solid-gray-900); }
-pre { background: var(--color-neutral-solid-gray-50); padding: 12px 16px; border-radius: 8px;
-      overflow-x: auto; }
-pre.mermaid { background: var(--color-neutral-white);
-              border: 1px solid var(--color-neutral-solid-gray-100); }
+body { font-size: 1rem; line-height: 1.7; margin: 0; }
+.topbar { display: flex; justify-content: flex-end; padding: 8px 32px 0; max-width: 1100px; margin: 0 auto; }
+main { max-width: 1100px; margin: 0 auto; padding: 8px 32px 64px; }
+h1 { padding-bottom: 8px; border-bottom: 2px solid var(--mdst-color-fg); }
+h2 { padding-bottom: 6px; border-bottom: 1px solid var(--twb-color-line); margin-block-start: 2.5em; }
+h3 { margin-block-start: 2em; }
+table { display: block; max-width: 100%; overflow-x: auto; font-size: 0.9375rem; line-height: 1.6; }
+th, td { vertical-align: top; }
+pre { overflow-x: auto; }
+pre.mermaid { background: var(--mdst-color-bg); border: 1px solid var(--twb-color-line); }
 img { max-width: 100%; height: auto; }
-ul { padding-left: 1.6em; }
-li { margin: 2px 0; }
-blockquote { margin: 16px 0; padding: 8px 16px; border-left: 4px solid var(--color-key-900);
-             background: var(--color-key-50); border-radius: 0 8px 8px 0; }
-blockquote p { margin: 6px 0; }
 .swatch { display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.25em;
-          vertical-align: -0.1em; border: 1px solid var(--color-neutral-solid-gray-420); }
+          vertical-align: -0.1em; border: 1px solid var(--twb-color-line); }
 .swatches { white-space: nowrap; }
-.brief { margin: 12px 0 24px; }
 .brief-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-bottom: 8px; }
-.brief-copy { font: inherit; font-weight: 700; color: var(--color-neutral-white);
-              background: var(--color-key-900); border: 1px solid var(--color-key-900);
-              border-radius: 8px; padding: 4px 20px; cursor: pointer; }
-.brief-copy:hover { background: var(--color-key-1000); border-color: var(--color-key-1000); }
-.brief-tools label { cursor: pointer; }
-.brief-tools input { width: 1.1em; height: 1.1em; vertical-align: -0.15em; margin-right: 0.4em;
-                     accent-color: var(--color-key-900); }
-.brief-status { color: var(--color-neutral-solid-gray-600); font-size: 0.875rem; }
+.brief-tools > * { margin: 0; }
+.brief-tools label { cursor: pointer; display: inline-flex; align-items: center; gap: 0.4em; }
+.brief-status { color: var(--mdst-color-muted); font-size: 0.875rem; }
 .brief pre { white-space: pre-wrap; margin: 0; }
 .brief.no-conn .conn { display: none; }
-@media print { .brief-tools { display: none; } }
-.mermaidTooltip { position: absolute; background: var(--color-neutral-white);
-                  border: 1px solid var(--color-neutral-solid-gray-420); border-radius: 8px;
-                  box-shadow: var(--elevation-1); padding: 8px 12px; font-size: 0.875rem;
-                  max-width: 480px; pointer-events: none; z-index: 100;
-                  color: var(--color-neutral-solid-gray-800); }
+@media print { .brief-tools, .topbar { display: none; } }
+.mermaidTooltip { position: absolute; background: var(--mdst-color-bg); color: var(--mdst-color-fg);
+                  border: 1px solid var(--mdst-color-border); border-radius: var(--mdst-radius);
+                  box-shadow: var(--mdst-shadow-sm); padding: 8px 12px; font-size: 0.875rem;
+                  max-width: 480px; pointer-events: none; z-index: 100; }
 """
 
-# Mermaid の図も同じ色と書体で描く (var() は使えないため値を渡す)
-# JavaScript の文字列 '...' に入れるため、書体名の引用符を外す
-_MERMAID_FONT = FONT_SANS.replace('"', "")
+# Mermaid の図もテーマの色と書体で描く。var() は使えないため、描く直前に CSS のトークンを読んで渡し、
+# テーマを切り替えたら描き直す
+_MERMAID_INIT = r"""
+(function () {
+  var nodes = Array.prototype.slice.call(document.querySelectorAll("pre.mermaid"));
+  nodes.forEach(function (n) { n.setAttribute("data-src", n.textContent); });
+  function v(name) { return getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim(); }
+  function draw() {
+    var dark = (getComputedStyle(document.documentElement).colorScheme || "").indexOf("dark") >= 0;
+    mermaid.initialize({ startOnLoad: false, securityLevel: "loose", theme: "base", darkMode: dark,
+      themeVariables: {
+        fontFamily: v("mdst-font-sans"), background: v("mdst-color-bg"),
+        primaryColor: v("mdst-color-subtle"), mainBkg: v("mdst-color-subtle"),
+        primaryBorderColor: v("twb-color-accent"), nodeBorder: v("twb-color-accent"),
+        primaryTextColor: v("mdst-color-fg"), textColor: v("mdst-color-fg"),
+        secondaryColor: v("mdst-color-subtle"), tertiaryColor: v("mdst-color-bg"),
+        lineColor: v("mdst-color-muted"), edgeLabelBackground: v("mdst-color-bg"),
+        clusterBkg: v("mdst-color-subtle"), clusterBorder: v("mdst-color-border")
+      } });
+    nodes.forEach(function (n) { n.removeAttribute("data-processed"); n.textContent = n.getAttribute("data-src"); });
+    mermaid.run({ nodes: nodes });
+  }
+  draw();
+  document.addEventListener("twbdoc-theme", draw);
+})();
+"""
 
-_MERMAID_INIT = (
-    "mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'base', "
-    "themeVariables: { "
-    f"fontFamily: '{_MERMAID_FONT}', "
-    f"primaryColor: '{color('color-key-50')}', "
-    f"primaryBorderColor: '{color('color-key-900')}', "
-    f"primaryTextColor: '{color('color-neutral-solid-gray-900')}', "
-    f"secondaryColor: '{color('color-neutral-solid-gray-50')}', "
-    f"tertiaryColor: '{color('color-neutral-white')}', "
-    f"lineColor: '{color('color-neutral-solid-gray-600')}', "
-    f"textColor: '{color('color-neutral-solid-gray-800')}', "
-    f"clusterBkg: '{color('color-neutral-solid-gray-50')}', "
-    f"clusterBorder: '{color('color-neutral-solid-gray-420')}' "
-    "} });"
+_BIND_THEME = (
+    'document.querySelectorAll("select.theme-select")'
+    ".forEach(function (s) { window.twbdocTheme.bind(s); });"
 )
 
 
@@ -119,10 +110,12 @@ def render_html(
     title: str,
     load_image: Callable[[str], str | None] | None = None,
     t: Translator = JA,
+    theme: ThemeSettings = DEFAULT_SETTINGS,
 ) -> str:
     """設計書 Markdown を単一 HTML 文字列に変換する。
 
     load_image: 画像パス -> data URI (取得できない場合 None)。
+    theme: 既定のテーマとトークンの上書き (.twbdoc.json の theme)。読む人は画面で切り替えられる。
     """
     mermaid_js = _load_mermaid_js()
     body = _convert_body(markdown, load_image, t)
@@ -134,15 +127,24 @@ def render_html(
             f"<script>{mermaid_js}</script>\n"
             f"<script>{_MERMAID_INIT}</script>\n"
         )
+    picker = (
+        f'<div class="topbar"><label class="theme-pick">{_escape(t("テーマ", "Theme"))}'
+        f'<select class="theme-select">{theme_options_html(t, theme.default)}</select></label></div>\n'
+    )
     return (
         "<!DOCTYPE html>\n"
-        f'<html lang="{t.language}">\n<head>\n<meta charset="utf-8">\n'
+        f'<html lang="{t.language}" data-theme="{theme.default}" data-theme-default="{theme.default}">\n'
+        '<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{_escape(title)}</title>\n"
-        f"<style>{theme_css()}{_CSS}</style>\n"
-        "</head>\n<body>\n<main>\n"
+        f"<style>{page_css(theme)}{_CSS}</style>\n"
+        f"<script>{THEME_SCRIPT}</script>\n"
+        '</head>\n<body class="mdst-ui">\n'
+        + picker
+        + "<main>\n"
         + body
         + "</main>\n"
+        + f"<script>{_BIND_THEME}</script>\n"
         + scripts
         + (f"<script>{_BRIEF_SCRIPT}</script>\n" if _BRIEF_CLASS in body else "")
         + "</body>\n</html>\n"
@@ -289,7 +291,7 @@ def _brief_html(content: list[str], t: Translator) -> str:
     )
     return (
         f'<div {_BRIEF_CLASS}><div class="brief-tools">'
-        f'<button type="button" class="brief-copy" data-copied="{copied}" data-failed="{failed}">'
+        f'<button type="button" class="brief-copy mdst-button--solid" data-copied="{copied}" data-failed="{failed}">'
         f"{_escape(t('コピー', 'Copy'))}</button>"
         '<label><input type="checkbox" class="brief-conn" checked>'
         f"{_escape(t('接続先を含める', 'Include connections'))}</label>"
