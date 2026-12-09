@@ -641,24 +641,22 @@ GitHub や VS Code の標準プレビューではクリックが効かないた�
 
 ```text
 twb_doc_generator/
-├── generate_doc.bat      # 起動用 (ダブルクリック / D&D)。ユーザーが触るのはこれだけ
-├── app/                  # ツール本体 (ユーザーが開く必要はありません)
-│   ├── generate_doc.ps1  # Python 検出・呼び出し
-│   ├── setup_python.ps1  # 同梱 Python のセットアップ (管理者向け・1 回だけ)
-│   ├── python/           # 同梱 Python (setup_python.ps1 実行後に生成)
-│   └── twbdoc/           # Python パッケージ
-│       ├── cli.py        # コマンドライン処理
-│       ├── loader.py     # twbx/twb → XML 読み込み
-│       ├── model.py      # 中間モデル (イミュータブル dataclass)
-│       ├── sampler.py    # サンプル値取得 (hyper/csv/xlsx)
-│       ├── parsers/      # XML → モデル (章ごとに分割)
-│       └── renderers/    # モデル → Markdown
-└── tests/                # pytest (開発時のみ使用)
+├── generate_doc.bat       # 設計書を作る (ダブルクリック / D&D)
+├── live_ci.bat            # Live CI を始める
+├── install_skill.bat      # Tableau Agent のスキルを入れる (Agent 版のみ)
+├── app/                   # ツール本体 (利用者が開く必要はありません)
+│   ├── *.ps1              # 起動・同梱 Python のセットアップ・配布用 zip の作成・スキルのインストール
+│   ├── python/            # 同梱 Python (配布用 zip に入っている。または setup_python.ps1 の実行後に生成)
+│   ├── twbdoc/            # Python パッケージ (単体版・Agent 版で共通)
+│   ├── skills/            # Tableau Agent のスキル (Agent 版のみ)
+│   └── studio_extension/  # Tableau Studio のパネル (Agent 版のみ)
+├── docs/                  # アーキテクチャの説明 (日英)
+└── tests/                 # pytest (開発時のみ使用)
 ```
 
-パーサーとレンダラーは中間モデルで分離されているため、
-将来のダッシュボード画像埋め込み (`Dashboard.image_path`、レンダラー実装済み) や
-HTML など別形式の出力も追加しやすい構造です。
+`twbdoc/` の中のモジュール構成は [docs/architecture.md](docs/architecture.md) の 3 章にあります。
+パーサー (XML → モデル) とレンダラー (モデル → Markdown / HTML / JSON) は中間モデルだけでつながっていて、
+新しい要素は「parsers に解析、model に型、renderers に出力」の順に足します。
 
 ## 開発時のテスト実行
 
