@@ -8,6 +8,7 @@ Windows PowerShell 5.1 は BOM なしの .ps1 を ANSI (cp932) として読む�
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -26,6 +27,9 @@ class TestScriptEncodings:
         assert ps1_files, "ps1 ファイルが見つかりません"
         for ps1 in ps1_files:
             if "python" in ps1.parts:  # 同梱 Python 内は対象外
+                continue
+            # 隠しフォルダ (開発用の .venv の Activate.ps1 など) は対象外
+            if any(part.startswith(".") for part in ps1.relative_to(ROOT_DIR).parts):
                 continue
             raw = ps1.read_bytes()
             assert raw.startswith(UTF8_BOM), (
@@ -180,6 +184,87 @@ class TestInstallSkill:
         assert "chcp 65001" in text
         assert config["python"] in text
         assert "twbdoc_ci.py" in text
+
+
+MACOS_DEV_DIR = ROOT_DIR / "dev" / "macos"
+MACOS_SCRIPTS = ("install_skill.sh", "live_ci.sh", "setup_dev.sh")
+
+
+class TestMacosDevScripts:
+    """macOS で Tableau Studio の検証と拡張機能の開発をするための開発用スクリプト (dev/macos)。"""
+
+    def test_シェルスクリプトは_LF_で_BOM_なし(self) -> None:
+        for path in MACOS_DEV_DIR.glob("*.sh"):
+            raw = path.read_bytes()
+            assert not raw.startswith(UTF8_BOM), path.name
+            assert b"\r\n" not in raw, f"{path.name} の改行は LF にしてください"
+            raw.decode("utf-8")
+
+    def test_起動するスクリプトは_bash_で実行できる(self) -> None:
+        for name in MACOS_SCRIPTS:
+            path = MACOS_DEV_DIR / name
+            assert path.read_text(encoding="utf-8").startswith("#!/usr/bin/env bash\n"), name
+            if sys.platform != "win32":
+                assert os.access(path, os.X_OK), f"{name} に実行権限を付けてください"
+
+    def test_配布_zip_には入らない(self) -> None:
+        """配布 zip はルートの bat・README・LICENSE と app フォルダだけを含む。"""
+        assert ROOT_DIR / "app" not in MACOS_DEV_DIR.parents
+        assert not list(ROOT_DIR.glob("*.sh")) and not list((ROOT_DIR / "app").glob("*.sh"))
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="bash が必要")
+    def test_install_skill_sh_が_run_ci_sh_と_config_を書き出す(self, tmp_path: Path) -> None:
+        destination = tmp_path / "skills dir"  # 空白を含むパスでも動く
+        result = subprocess.run(
+            [
+                "bash", str(MACOS_DEV_DIR / "install_skill.sh"),
+                "--destination", str(destination),
+                "--packages", str(tmp_path / "Packages"),
+            ],
+            capture_output=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, (result.stdout + result.stderr).decode(
+            "utf-8", "replace"
+        )
+        for skill in ("twbdoc-ci", "twbdoc-explain", "twbdoc-review", "twbdoc-a11y"):
+            assert (destination / skill / "SKILL.md").exists(), skill
+        package = tmp_path / "Packages" / "io.github.konpuku.twbdoc-live-ci"
+        assert (package / "extensions" / "ext.trex").exists()
+        assert (package / "content" / "ext" / "index.html").exists()
+        scripts = destination / "twbdoc-ci" / "scripts"
+        config = json.loads((scripts / "config.json").read_text(encoding="utf-8"))
+        assert Path(config["twbdoc_app"]) == ROOT_DIR / "app"
+        assert Path(config["python"]).exists()
+        run_ci = scripts / "run_ci.sh"
+        assert os.access(run_ci, os.X_OK)
+        assert "twbdoc_ci.py" in run_ci.read_text(encoding="utf-8")
+        # Studio が起動していなければ (発見ファイルがなければ) 終了コード 6
+        empty = tmp_path / "no-studio"
+        empty.mkdir()
+        env = {**os.environ, "TABLEAU_EXTERNAL_API_DISCOVERY_DIR": str(empty)}
+        run = subprocess.run([str(run_ci)], capture_output=True, timeout=120, env=env)
+        assert run.returncode == 6, (run.stdout + run.stderr).decode("utf-8", "replace")
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="bash が必要")
+    def test_live_ci_sh_は_Studio_もファイルもなければ使い方を出して終わる(
+        self, tmp_path: Path
+    ) -> None:
+        env = {
+            **os.environ,
+            "TABLEAU_EXTERNAL_API_DISCOVERY_DIR": str(tmp_path),
+            "TWBDOC_LANG": "en",
+            "TWBDOC_NO_DIALOG": "1",  # macOS でファイル選択のダイアログを出さない
+        }
+        result = subprocess.run(
+            ["bash", str(MACOS_DEV_DIR / "live_ci.sh")],
+            capture_output=True,
+            timeout=120,
+            env=env,
+            stdin=subprocess.DEVNULL,
+        )
+        assert result.returncode == 2
+        assert b"No workbook was chosen" in result.stdout
 
 
 class TestBundledPythonEncryptionSafety:

@@ -35,6 +35,9 @@ python -m twbdoc book.twbx --lang en          # 英語出力
 python -m twbdoc book.twbx --no-sample        # サンプル値取得を無効化
 ```
 
+macOS では `dev/macos/` のスクリプト (`setup_dev.sh`・`install_skill.sh`・`live_ci.sh`) で
+開発と Tableau Studio での検証ができる (配布 zip には入らない)。手順は `CONTRIBUTING.md` を参照。
+
 CI (`.github/workflows/ci.yml`) は ubuntu / windows × Python 3.10・3.12 で `pytest` を実行。
 **変更は CI が緑になってからマージ**する。
 

@@ -20,6 +20,10 @@ Tableau External Client API and prints a JSON report:
 "<this skill folder>\scripts\run_ci.cmd"
 ```
 
+On macOS the command file is `scripts/run_ci.sh` instead (written by
+`dev/macos/install_skill.sh`). Run `"<this skill folder>/scripts/run_ci.sh"`
+with the same arguments wherever this skill says `run_ci.cmd`.
+
 - Exit code 0 or 5 means the check ran (5 = there are errors). Read the JSON on stdout.
 - Exit code 6 means the External Client API is not reachable: ask the user to turn on
   Help > Settings & Performance > External Client API Access and restart Tableau.

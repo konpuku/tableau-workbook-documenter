@@ -26,6 +26,10 @@ next to this skill:
 "<this skill folder>\..\twbdoc-ci\scripts\run_ci.cmd"
 ```
 
+On macOS the launcher is `run_ci.sh` instead (written by
+`dev/macos/install_skill.sh`). Run `"<this skill folder>/../twbdoc-ci/scripts/run_ci.sh"`
+with the same arguments wherever this skill says `run_ci.cmd`.
+
 Exit code 6 means the External Client API is not reachable (ask the user to turn
 on Help > Settings & Performance > External Client API Access and restart
 Tableau). Exit code 3, or the launcher missing, means the skills need

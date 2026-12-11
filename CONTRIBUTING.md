@@ -42,6 +42,49 @@
   - `tests/test_scripts.py` がこれを検査します。
 - コミットメッセージは `feat:` / `fix:` / `docs:` / `chore:` などの接頭辞を推奨。
 
+## macOS で開発・検証する
+
+配布する zip は Windows 向けですが、開発と Tableau Studio での検証は macOS でもできます。
+macOS 用のスクリプトは `dev/macos/` にあり、配布 zip には入りません。
+
+1. 開発環境を準備する (初回と、依存を更新したとき)
+
+   ```bash
+   dev/macos/setup_dev.sh            # テストを省くときは --no-test
+   ```
+
+   Python 3.10 以上を探してリポジトリ直下に `.venv` を作り、`requirements-dev.txt` を入れてテストを実行します。
+   最後に、Tableau Studio に接続できるかを確かめます。何度実行してもかまいません。
+   macOS の `/usr/bin/python3` は 3.9 のことがあります。Python が見つからないときは
+   `brew install python@3.12` などで入れてください。
+
+2. スキルと Live CI のパネルを入れる
+
+   ```bash
+   dev/macos/install_skill.sh
+   ```
+
+   Windows の `install_skill.bat` と同じく、`~/Documents/My Tableau Repository/Tableau Agent/skills`
+   (日本語版は `マイ Tableau リポジトリ`) にスキルを入れます。リポジトリのフォルダがあれば、
+   Live CI のパネル (`app/studio_extension`) も `Packages` に登録します。
+   スキルが実行する起動ファイルは、`run_ci.cmd` の代わりに `run_ci.sh` です。
+   拡張機能やスキルを直したら、もう一度実行して置き換え、Tableau Agent のチャットで `/reload-skills` を実行します。
+
+3. Live CI を起動する
+
+   ```bash
+   dev/macos/live_ci.sh              # Tableau Studio で開いているワークブックを監視
+   dev/macos/live_ci.sh book.twbx    # 保存済みのファイルを監視
+   ```
+
+   Tableau Studio に接続できないときは、監視するワークブックを選ぶダイアログが開きます。
+
+macOS の twbdoc は `~/Library/Application Support/Tableau/Tableau/ExternalApi/` にある発見ファイルから
+Tableau Studio を見つけます (`app/twbdoc/live/studio.py`)。接続するには、Tableau の
+ヘルプ > 設定とパフォーマンス > External Client API Access をオンにして再起動します。
+
+`.bat` と `.ps1` は macOS では動かせません。これらを変えたときは、Windows か CI で確かめてください。
+
 ## ラベル運用
 
 ラベルは `.github/labels.yml` で管理し、`main` への push で自動同期されます
@@ -123,6 +166,11 @@ issue and is closed by a pull request.
 Conventions: stdlib only; keep `parsers/` and `renderers/` separated by an intermediate model;
 match official Tableau terminology (managed in `app/twbdoc/i18n.py`); `.ps1` files are
 UTF-8 **with** BOM, `.bat` files **without** BOM (checked by `tests/test_scripts.py`).
+
+**macOS**: the distribution zips are for Windows, but you can develop and test with Tableau Studio on a Mac.
+Run `dev/macos/setup_dev.sh` (creates `.venv`, installs dev dependencies, runs the tests, checks the Studio
+connection), `dev/macos/install_skill.sh` (skills with `run_ci.sh`, and the Live CI pane) and `dev/macos/live_ci.sh`.
+These scripts are not in the distribution zips. Check changes to `.bat` / `.ps1` on Windows or in CI.
 
 Labels live in `.github/labels.yml` and sync on push to `main`.
 

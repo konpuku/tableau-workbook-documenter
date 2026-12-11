@@ -227,3 +227,11 @@ def test_アクセシビリティスキルは_notes_に下書きし_編集タブ
     block = text[text.index("```json") + len("```json"):]
     notes = parse_notes(json.loads(block[: block.index("```")]))
     assert notes.dashboards and notes.worksheets
+
+
+@pytest.mark.parametrize("name", ["twbdoc-ci", "twbdoc-explain", "twbdoc-review", "twbdoc-a11y"])
+def test_macOS_の起動ファイル_run_ci_sh_を案内する(name: str) -> None:
+    """macOS では dev/macos/install_skill.sh が run_ci.cmd の代わりに run_ci.sh を書き出す。"""
+    text = (SKILL.parents[1] / name / "SKILL.md").read_text(encoding="utf-8")
+    assert "run_ci.sh" in text
+    assert "dev/macos/install_skill.sh" in text

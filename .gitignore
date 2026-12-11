@@ -6,6 +6,9 @@ __pycache__/
 .coverage
 htmlcov/
 
+# 開発用の仮想環境 (dev/macos/setup_dev.sh が作る)
+.venv/
+
 # Tableau Hyper のログ
 hyperd.log
 

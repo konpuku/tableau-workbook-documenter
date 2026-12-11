@@ -109,6 +109,9 @@ app/
 └── *.ps1                   # launch, distribution, installation (UTF-8 with BOM)
 ```
 
+`dev/macos/` at the repository root holds scripts for developing and testing on macOS (the skills' launcher
+there is `run_ci.sh`). They are not in the distribution zips.
+
 Parsers and renderers meet only at the **intermediate model**. To add something, add parsing to
 `parsers/`, the type to `model.py` and the output to `renderers/`. CI rules take only the model.
 
